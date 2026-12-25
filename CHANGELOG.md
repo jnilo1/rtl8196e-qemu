@@ -12,3 +12,4 @@ First release as a repository of its own, split from rtl8196e-linux v1.5.1
 - `patches-wire/` and `WIRE=1`: the variant with links of finite rate, until now
   part of the throughput bench of rtl8196e-linux.
 - I-cache, D-cache and cost plugins, trace replay, D-MEM and D-cache self-tests.
+- Container with QEMU, the plugins and a demonstration kernel, for each release.

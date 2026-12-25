@@ -1,16 +1,25 @@
 name: CI
 
 # Builds QEMU and the plugins, runs the self-tests, then the Ethernet tests of
-# rtl8196e-linux at ci/platform.pin, in the build image of that revision.
+# rtl8196e-linux at ci/platform.pin, in the build image of that revision. Then
+# packages the result, builds the container and boots its demonstration kernel.
+#
+# On a tag vX.Y.Z (the maintainer's), the same run also pushes the container to
+# ghcr.io and prepares a draft GitHub release with the sources. The maintainer
+# publishes the draft.
 
 on:
   push:
     branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  CONTAINER: ghcr.io/${{ github.repository_owner }}/rtl8196e-qemu
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -40,3 +49,66 @@ jobs:
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" -w /src "$IMAGE" \
             ci/test.sh platform
+
+      - name: Package
+        run: |
+          case $GITHUB_REF in refs/tags/v*) v=${GITHUB_REF_NAME#v} ;; *) v=dev ;; esac
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" -w /src "$IMAGE" \
+            ci/package.sh platform "$v"
+
+      - name: Build the container and boot its demonstration kernel
+        run: |
+          docker build -q -f ci/Dockerfile -t "$CONTAINER:$VERSION" \
+            --label org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY \
+            --label org.opencontainers.image.revision=$GITHUB_SHA \
+            --label org.opencontainers.image.licenses=GPL-2.0-only .
+          docker images "$CONTAINER"
+          printf 'cat /proc/version\nping 192.168.1.2\necho demo-status-$?\n' > commands
+          { sleep 20; cat commands; sleep 10; printf '\001x'; } |
+            timeout 90 docker run --rm -i "$CONTAINER:$VERSION" | tee demo.log
+          grep -q '^demo-status-0' demo.log
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag'
+        with:
+          name: assets
+          path: |
+            dist/
+            ci/
+
+  release:
+    needs: test
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: assets
+
+      - name: Push the container and draft the release
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          # The section of this version; a tag without one is a mistake.
+          awk -v h="## [$v]" 'index($0, h) == 1 {on = 1; next} /^## \[/ {on = 0} on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "::error::no CHANGELOG.md section for $v"; exit 1; }
+          if docker manifest inspect "$CONTAINER:$v" >/dev/null 2>&1; then
+            echo "::error::$CONTAINER:$v already exists"; exit 1
+          fi
+          chmod +x dist/image/bin/* ci/rtl8196e-demo
+          docker build -q -f ci/Dockerfile -t "$CONTAINER:$v" \
+            --label org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY \
+            --label org.opencontainers.image.revision=$GITHUB_SHA \
+            --label org.opencontainers.image.licenses=GPL-2.0-only .
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes-file notes.md dist/assets/*
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$CONTAINER:$v"
