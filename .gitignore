@@ -3,3 +3,4 @@
 /qemu-src-wire/
 __pycache__/
 /platform/
+/dist/

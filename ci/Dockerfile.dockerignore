@@ -1,0 +1,4 @@
+# Build context of ci/Dockerfile
+*
+!dist/image/
+!ci/rtl8196e-demo

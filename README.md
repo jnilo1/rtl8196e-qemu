@@ -17,6 +17,21 @@ What is here:
 It contains no vendor firmware: no bootloader, no flash dump. Never attach one
 to an issue or a pull request.
 
+## Run it in a container
+
+Each release has a container with QEMU, the plugins and a small demonstration
+kernel (x86-64):
+
+```bash
+docker run --rm -it ghcr.io/jnilo1/rtl8196e-qemu:1.0.0      # boots it; Ctrl-A x quits
+docker run --rm -it -v "$PWD:/work" ghcr.io/jnilo1/rtl8196e-qemu:1.0.0 \
+  qemu-system-mips -M rtl8196e,flash=copy-of-flash.bin -m 32 -nographic -nic user
+```
+
+The plugins are in `/opt/rtl8196e/lib`, and `qemu-system-mips-wire` is the
+variant with `patches-wire/`. The sources of everything in the container are
+attached to the GitHub release.
+
 ## Build
 
 Linux or macOS. Debian and Ubuntu packages:
