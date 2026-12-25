@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Check dcache.so against pattern.S, whose miss counts are known.
+"""Check dcache.so against dcache-pattern.S, whose miss counts are known.
 
 Runs dcache-pattern.elf under the plugin with 1, 2 and 4 ways and compares
-intervals 0 to 6 with the counts worked out in pattern.S. Needs what
-dcache/build.sh writes to OUT and a QEMU with tests/qemu/qemu/*.patch.
+intervals 0 to 6 with the counts worked out in dcache-pattern.S. Needs
+what plugins/build.sh and selftest/build.sh write to OUT, and the QEMU of build.sh.
 
   test_dcache.py [--qemu PATH] [--out DIR]
 

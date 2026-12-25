@@ -1,0 +1,5 @@
+/out/
+/qemu-src/
+/qemu-src-wire/
+__pycache__/
+/platform/

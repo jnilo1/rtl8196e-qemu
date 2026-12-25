@@ -9,7 +9,7 @@
  *   time = insn * I + mem * M + imiss * IM + dmiss * DM + writeback * WB + uncached * U
  *
  * Under -icount shift=0 an instruction is 1 ns; the plugin adds the rest with
- * qemu_plugin_update_ns() every few microseconds (needs patches/0001).
+ * qemu_plugin_update_ns() every few microseconds (needs patches-wire/).
  *
  * Arguments (picoseconds): insn= mem= imiss= dmiss= wback= unc=
  *   imem=LO-HI  addresses fetched from the I-MEM (hex, __iram-__iram_window_end)

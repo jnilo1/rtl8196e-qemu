@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* dmem.elf: one segment in KSEG0, clear of the scratch area at 0x80200000 */
+/* one segment in KSEG0, clear of the scratch areas from 0x80200000 */
 ENTRY(_start)
 SECTIONS
 {
