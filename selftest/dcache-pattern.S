@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
- * pattern.S — bare-metal access patterns with a known miss count, to check
+ * dcache-pattern.S — bare-metal access patterns with a known miss count, to check
  * dcache.c (test_dcache.py holds the expected counts for 1, 2 and 4 ways).
  *
  * The program keeps everything in registers: its only data accesses are the

@@ -1,0 +1,4 @@
+# rtl8196e-linux revision whose build image and Ethernet tests CI uses.
+url=https://github.com/jnilo1/rtl8196e-linux.git
+tag=v1.5.1
+commit=6adabc500992fb0416b3f313307ebc07a20cad21
