@@ -64,8 +64,8 @@ jobs:
             --label org.opencontainers.image.revision=$GITHUB_SHA \
             --label org.opencontainers.image.licenses=GPL-2.0-only .
           docker images "$CONTAINER"
-          printf 'uname -a\nping -c 1 192.168.1.2\necho demo-status-$?\n' > commands
-          { sleep 20; cat commands; sleep 5; printf '\001x'; } |
+          printf 'cat /proc/version\nping 192.168.1.2\necho demo-status-$?\n' > commands
+          { sleep 20; cat commands; sleep 10; printf '\001x'; } |
             timeout 90 docker run --rm -i "$CONTAINER:$VERSION" | tee demo.log
           grep -q '^demo-status-0' demo.log
 

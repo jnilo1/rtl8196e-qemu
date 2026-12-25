@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Boot the demonstration kernel of the container. More QEMU options may follow.
 demo=/opt/rtl8196e/demo
-echo "Linux on an emulated RTL8196E. The shell has no prompt: type a command. Ctrl-A x quits." >&2
+echo "Linux on an emulated RTL8196E. The shell has no prompt: type a command,
+such as cat /proc/cpuinfo or ping 192.168.1.2 (the host). Ctrl-A x quits." >&2
 exec qemu-system-mips -M rtl8196e,lanport=4 -m 32 -nographic \
     -kernel $demo/vmlinux -dtb $demo/board.dtb -initrd $demo/initramfs.cpio \
     -append "console=ttyS0,38400 rdinit=/init" \
