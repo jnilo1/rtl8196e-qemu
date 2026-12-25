@@ -31,8 +31,11 @@ cp LICENSE dist/image/
 
 # The tree with what configure downloaded, less git and the build. patches-wire/
 # is the only difference of the other binary, and is in this repository.
-tar --exclude=./.git --exclude=./build --transform "s|^\.|qemu-rtl8196e-$version|" \
+tar --exclude=.git --exclude=./build --transform "s|^\.|qemu-rtl8196e-$version|" \
     -C qemu-src -cf - . | xz -T0 -3 > "dist/assets/qemu-rtl8196e-$version-src.tar.xz"
+# build_kernel.sh deletes the tarball it extracts: fetch it again, checked
+# against kernel.org's sums.
+python3 "$platform/ci/bump/kernel_bump.py" fetch --version "$kernel" >/dev/null
 cp "$platform/kernel/linux-$kernel.tar.xz" "$kit"/src/busybox-*.tar.bz2 dist/assets/
 git -C "$platform" archive --format=tar.gz --prefix=rtl8196e-linux/ \
     -o "$PWD/dist/assets/rtl8196e-linux-$(sed -n 's/^tag=//p' ci/platform.pin).tar.gz" HEAD
