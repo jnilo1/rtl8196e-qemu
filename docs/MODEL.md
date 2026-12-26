@@ -60,7 +60,18 @@ The guest runs at the speed of the host, while timers and the watchdog follow
 the host clock. Nothing measured on this clock says how fast a board is.
 
 `plugins/cost.c`, with `patches-wire/`, replaces that clock with a cost model.
-Its costs and their calibration against a Lidl gateway are in rtl8196e-linux,
+It models, all measured on a Lidl gateway:
+
+- the caches below, except that a store miss does not load the line. The D-cache is
+  write-back;
+- the SDRAM: rows of 1 KiB, one open in each of four banks of 8 MiB, closed by a write
+  for the next read, and a buffer of about seven writes;
+- the pipeline: one cycle lost when a loaded register is used two instructions later, two
+  for a branch not taken, for `jr` and for a load of the word just stored, three from
+  `mult` to `mflo`, nineteen from `divu` to `mflo`;
+- the bus time of the Ethernet DMA. That of sent frames is assumed.
+
+The costs and the comparison with the board are in rtl8196e-linux,
 `tests/qemu/nat/README.md`.
 
 ## Caches in the plugins
