@@ -1,5 +1,5 @@
 From c60dd27482015e69b14bbf6f8650868f7a2e97ff Mon Sep 17 00:00:00 2001
-From: emu <emu@localhost>
+From: Leon Weber <lw.leonweber@gmail.com>
 Date: Tue, 15 Dec 2026 04:57:41 +0400
 Subject: [PATCH] target/mips: check interrupts after Lexra mtc0 Status
 

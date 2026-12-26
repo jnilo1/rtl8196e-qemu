@@ -8,7 +8,8 @@ First release as a repository of its own, split from rtl8196e-linux v1.5.1
 (`tests/qemu/`) with the history of the files.
 
 - QEMU v11.1.4, `rlx4181` CPU and `rtl8196e` machine, as in rtl8196e-linux
-  v1.5.1.
+  v1.5.1: the work of Leon Weber, now named as the author in the headers of patches
+  `0001` to `0006`.
 - I-MEM is modelled: a fill copies the SDRAM under the instruction window, and
   the code of the window runs from that copy. Until now it ran from SDRAM.
 - D-MEM no longer serves instruction fetches, and its window ends where its top
