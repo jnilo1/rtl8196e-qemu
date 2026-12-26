@@ -6,8 +6,8 @@ answers with PROBE.expected, what the model gives.
   test_probe.py [PROBE] [--qemu PATH] [--out DIR]
   test_probe.py [PROBE] --log FILE        a board's console, saved by the terminal
 
-PROBE is window-probe (default) or dma-probe. For the latter this program also
-plays the computer of echo.py, at the other end of the emulated cable.
+PROBE is window-probe (default), dma-probe or core-probe. For the last two this
+program also plays the computer of echo.py, at the other end of the emulated cable.
 
 Exit code 0 when every line is the expected one, 1 otherwise. On a board a
 difference is a result, not a failure: it says what the model gets wrong.
@@ -24,7 +24,7 @@ import threading
 HERE = Path(__file__).resolve().parent
 KIT = HERE.parent
 TIMEOUT = 60
-STARTS = ("window-probe 3", "dma-probe 5")
+STARTS = ("window-probe 3", "dma-probe 5", "core-probe 2")
 
 
 HOST, BOARD = bytes.fromhex("020000000002"), b"\xff" * 6
@@ -83,7 +83,7 @@ def report(text, probe):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("probe", nargs="?", default="window-probe", choices=["window-probe", "dma-probe"])
+    ap.add_argument("probe", nargs="?", default="window-probe", choices=["window-probe", "dma-probe", "core-probe"])
     ap.add_argument("--qemu", default=os.environ.get("QEMU", KIT / "qemu-src/build/qemu-system-mips"), type=Path)
     ap.add_argument("--out", default=os.environ.get("OUT", KIT / "out"), type=Path)
     ap.add_argument("--log", type=Path)
@@ -94,7 +94,7 @@ def main():
         # the probe ends with a watchdog reset: -no-reboot turns it into an exit
         cmd = [str(args.qemu), "-M", "rtl8196e", "-m", "32", "-display", "none", "-monitor", "none", "-no-reboot",
                "-serial", "stdio", "-kernel", str(args.out / f"{args.probe}.elf")]
-        if args.probe == "dma-probe":
+        if args.probe != "window-probe":
             server = socket.create_server(("127.0.0.1", 0))
             cmd += ["-nic", f"socket,connect=127.0.0.1:{server.getsockname()[1]}"]
             threading.Thread(target=echo, args=(server,), daemon=True).start()

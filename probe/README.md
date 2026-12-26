@@ -88,3 +88,26 @@ DMA engines are started, and after its first 128 bytes it leaves with remains of
 frames. Started 5 ms before, the engines send every frame whole, and the `m` lines are
 then those of the model for every byte. A quiet bus alone (`s01`) does not help. The
 model has no such delay.
+
+## core-probe: straps, clocks, interrupts, ll/sc
+
+`core-probe.bin` answers the rest: the order of the eight Lexra vectored
+interrupts (`l` lines), `ll`/`sc` in kernel mode and against a DMA write (`s`), which
+status and enable bits say that receive buffers ran out (`r`), and the clocks of the
+CPU and of the SPI flash (`k05` to `k07`). It reads the flash and never writes it.
+
+Same steps, with two differences:
+
+- before step 5, start `probe/echo.py`: its frames are what the `r` lines need;
+- step 6 is `probe/test_probe.py core-probe --log board.log`.
+
+`k07` times reads of 1 to 4 bytes with the flash clock divided by 16: one more byte is
+128 periods of the clock that the controller divides, 640 ns at 200 MHz, 819 at
+156.25.
+
+`k01` gives the strap register, third word. For its value after a power-on, start the
+board by its power supply with ESC held, not by a reboot.
+
+A Lidl gateway answered on 2026-12-26, `boards/lidl-gateway-core-2026-12-26.log`. The
+model has followed it since; the clocks and the registers of `k01` to `k04` are not
+modelled.

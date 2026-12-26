@@ -8,11 +8,11 @@ Each statement about the hardware carries its source: **measured** on a board,
 | Feature | Model | Source |
 |---|---|---|
 | Exceptions | R3000: KU/IE stack in Status, `rfe`, UTLB vector | documented |
-| TLB | 32 entries; `tlbwr` replaces 28, 4 are wired | measured (28 replaced); the read-only Wired register is documented, not read |
+| TLB | 32 entries; `tlbwr` replaces 28, 4 are wired | measured |
 | PRId | `0x0000cd01` | measured |
 | `sync` | Reserved Instruction, so the kernel emulates it | measured |
-| `ll`/`sc` | run; `sc` fails after an exception | measured |
-| Interrupts | IP2 to IP7, plus Lexra vectored IP8 to IP15, IP15 first | documented |
+| `ll`/`sc` | `ll` sets a flag, an exception or an `sc` clears it, `sc` stores if it is set. Neither the address nor a store in between counts, by the CPU or by DMA | measured |
+| Interrupts | IP2 to IP7, plus Lexra vectored IP8 to IP15, IP15 first, all before IP2 to IP7; `INTVEC` keeps bits 31:6 | measured |
 | `lwl`, `lwr`, `swl`, `swr`, `movn`, `movz`, `mad` | run | measured |
 | MIPS32 instructions the core lacks | Reserved Instruction | measured or documented |
 | Load delay slot | **not modelled**: the next instruction sees the new value, where the board gives the old one | measured |
@@ -87,6 +87,9 @@ WRAP bits, interrupt source 15), link state per port, and the choice of the
 frames that reach the CPU. Those are broadcast and multicast, unicast to a valid
 NETIF entry or to an L2 entry marked toCPU, and all unicast when `FFCR` traps
 unknown addresses. A received frame carries its port and that port's PVID.
+
+Without a buffer descriptor for a frame, bit 16 of the interrupt status rises, without a
+packet header bit 17; bit 16 of the mask enables the first (measured).
 
 Not modelled:
 

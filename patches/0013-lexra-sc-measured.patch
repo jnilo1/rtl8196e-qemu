@@ -1,0 +1,118 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:24:44 +0000
+Subject: [PATCH] target/mips/lexra: sc, INTVEC and CPUIIMR as measured on a
+ board
+
+A bare-metal probe on a Lidl Silvercrest gateway shows how ll and sc work.
+ll sets a flag; an exception or an sc clears it; sc stores if it is set.
+Nothing else counts: sc succeeds after a store to the same word, by the
+CPU or by the Ethernet DMA, and after an ll of another word. QEMU compared
+the address and the value, so it failed all three. rfe alone does not
+clear the flag: the exception does, so clear it there.
+
+INTVEC keeps bits 31 to 6, and CPUIIMR bits 31 and 22 to 1.
+---
+ hw/mips/rtl8196e_nic.c                |  3 +++
+ target/mips/tcg/system/lexra_helper.c |  6 ++---
+ target/mips/tcg/translate.c           | 32 +++++++++++++++++++++++++++
+ 3 files changed, 38 insertions(+), 3 deletions(-)
+
+diff --git a/hw/mips/rtl8196e_nic.c b/hw/mips/rtl8196e_nic.c
+index 157cf2c..6e6a7ad 100644
+--- a/hw/mips/rtl8196e_nic.c
++++ b/hw/mips/rtl8196e_nic.c
+@@ -343,6 +343,9 @@ static void cpu_write(void *opaque, hwaddr addr, uint64_t val, unsigned size)
+         s->cpuregs[r] = val;
+         nic_reset_rings(s);
+         break;
++    case CPUIIMR:
++        s->cpuregs[r] = val & 0x807ffffe;   /* the bits a board keeps */
++        break;
+     default:
+         s->cpuregs[r] = val;
+     }
+diff --git a/target/mips/tcg/system/lexra_helper.c b/target/mips/tcg/system/lexra_helper.c
+index 834ba71..a50eb59 100644
+--- a/target/mips/tcg/system/lexra_helper.c
++++ b/target/mips/tcg/system/lexra_helper.c
+@@ -246,6 +246,8 @@ void lexra_do_interrupt(CPUState *cs)
+         qemu_log("lexra exception %d at PC 0x%08x badvaddr 0x%08x\n", cause,
+                  (uint32_t)env->active_tc.PC, (uint32_t)env->CP0_BadVAddr);
+     }
++    /* Breaks an ll/sc sequence; rfe does not (see gen_lexra_sc()). */
++    env->lladdr = 1;
+     env->CP0_EPC = exception_resume_pc(env);
+     if (env->hflags & MIPS_HFLAG_BMASK) {
+         env->CP0_Cause |= 1U << CP0Ca_BD;
+@@ -300,8 +302,6 @@ void helper_rfe(CPUMIPSState *env)
+ {
+     env->lexra.status = (env->lexra.status & ~0xf) |
+                         ((env->lexra.status >> 2) & 0xf);
+-    /* An exception breaks an ll/sc sequence: no sc address matches 1. */
+-    env->lladdr = 1;
+     lexra_sync_status(env);
+ }
+ 
+@@ -581,7 +581,7 @@ void helper_lexra_mtlxc0(CPUMIPSState *env, target_ulong arg, uint32_t reg)
+         env->lexra.ecause = arg & ~0xff0000;
+         break;
+     case 2:
+-        env->lexra.intvec = arg;
++        env->lexra.intvec = arg & ~0x3f;    /* measured */
+         break;
+     }
+ }
+diff --git a/target/mips/tcg/translate.c b/target/mips/tcg/translate.c
+index b6737dd..3b755ef 100644
+--- a/target/mips/tcg/translate.c
++++ b/target/mips/tcg/translate.c
+@@ -2238,6 +2238,33 @@ static void gen_st(DisasContext *ctx, uint32_t opc, int rt,
+ }
+ 
+ 
++/*
++ * sc of the RLX4181, as measured on a board: ll sets a flag, an exception or
++ * an sc clears it, and sc stores if it is set. The address does not count, nor
++ * do stores to the word in between, by the CPU or by DMA. The flag is
++ * lladdr != 1.
++ */
++static void gen_lexra_sc(DisasContext *ctx, int rt, int base, int offset,
++                         MemOp tcg_mo)
++{
++    TCGLabel *fail = gen_new_label();
++    TCGLabel *done = gen_new_label();
++    TCGv addr = tcg_temp_new();
++    TCGv val = tcg_temp_new();
++
++    gen_base_offset_addr(ctx, addr, base, offset);
++    gen_load_gpr(val, rt);
++    tcg_gen_brcondi_tl(TCG_COND_EQ, cpu_lladdr, 1, fail);
++    tcg_gen_qemu_st_tl(val, addr, ctx->mem_idx, tcg_mo | MO_ALIGN);
++    tcg_gen_movi_tl(cpu_lladdr, 1);
++    gen_store_gpr(tcg_constant_tl(1), rt);
++    tcg_gen_br(done);
++
++    gen_set_label(fail);
++    gen_store_gpr(tcg_constant_tl(0), rt);
++    gen_set_label(done);
++}
++
+ /* Store conditional */
+ static void gen_st_cond(DisasContext *ctx, int rt, int base, int offset,
+                         MemOp tcg_mo, bool eva)
+@@ -2246,6 +2273,11 @@ static void gen_st_cond(DisasContext *ctx, int rt, int base, int offset,
+     TCGLabel *l1 = gen_new_label();
+     TCGLabel *done = gen_new_label();
+ 
++    if (ctx->insn_flags & INSN_LEXRA) {
++        gen_lexra_sc(ctx, rt, base, offset, tcg_mo);
++        return;
++    }
++
+     t0 = tcg_temp_new();
+     addr = tcg_temp_new();
+     /* compare the address against that of the preceding LL */
+-- 
+2.43.0
+
