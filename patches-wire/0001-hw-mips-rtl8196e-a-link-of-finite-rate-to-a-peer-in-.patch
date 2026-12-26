@@ -63,7 +63,7 @@ index 560fe25..e0c7c88 100644
          } else {
              ops->handle_interrupt = tcg_handle_interrupt;
 diff --git a/hw/mips/rtl8196e_nic.c b/hw/mips/rtl8196e_nic.c
-index 157cf2c..f866f31 100644
+index 6e6a7ad..55692ad 100644
 --- a/hw/mips/rtl8196e_nic.c
 +++ b/hw/mips/rtl8196e_nic.c
 @@ -20,6 +20,9 @@
@@ -181,7 +181,7 @@ index 157cf2c..f866f31 100644
          return size;
      }
      pent = rd32(pr + 4 * s->rx_idx);
-@@ -481,6 +525,172 @@ static void nic_reset(DeviceState *dev)
+@@ -484,6 +528,172 @@ static void nic_reset(DeviceState *dev)
      nic_reset_rings(s);
  }
  
@@ -354,7 +354,7 @@ index 157cf2c..f866f31 100644
  static NetClientInfo nic_info = {
      .type = NET_CLIENT_DRIVER_NIC,
      .size = sizeof(NICState),
-@@ -514,9 +724,16 @@ static void nic_realize(DeviceState *dev, Error **errp)
+@@ -517,9 +727,16 @@ static void nic_realize(DeviceState *dev, Error **errp)
                                         dev->id, &dev->mem_reentrancy_guard, s);
          }
      }
