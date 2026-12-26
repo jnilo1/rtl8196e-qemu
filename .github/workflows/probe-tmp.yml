@@ -1,0 +1,25 @@
+name: probe (temporary)
+on:
+  push:
+    branches: [claude/dma-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          pin() { sed -n "s/^$1=//p" ci/platform.pin; }
+          git init -q platform
+          git -C platform fetch -q --depth 1 "$(pin url)" "$(pin commit)"
+          git -C platform -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
+          IMAGE=ghcr.io/jnilo1/rtl8196e-linux-build:$(sh platform/ci/image/image_tag.sh)
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" -w /src "$IMAGE" bash -c '
+            unset QEMU_KIT QEMU_SRC QEMU
+            probe/build.sh && selftest/build.sh && ./build.sh >/dev/null 2>&1
+            selftest/test_windows.py; a=$?
+            probe/test_probe.py; b=$?; probe/test_probe.py dma-probe
+            sha256sum out/dma-probe.bin; echo BIN-BEGIN; base64 out/dma-probe.bin; echo BIN-END
+            exit $((a + b))'
