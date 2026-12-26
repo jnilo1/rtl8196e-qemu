@@ -15,11 +15,11 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 TAG=v11.1.4
 COMMIT=d82d183997549b1c62836a19621dad1cb48fbaf5   # what TAG named when the patches were tested
 # Git tree the patches must produce: a changed patch changes it, with intent.
-TREE=27677f683a172226009304db50990aab20a410eb
+TREE=f39d95d9f7e4efe6e33f4422c558180440518fb7
 patches=("$HERE"/patches/*.patch)
 SRC=$HERE/qemu-src
 if [ "${WIRE:-0}" = 1 ]; then
-  TREE=b27d6648d5b9a7ca2f5795d03c8e43c0916ad9d8
+  TREE=67d8dce6529d3befc01225f391d43a16eb256a3e
   patches+=("$HERE"/patches-wire/*.patch)
   SRC=$HERE/qemu-src-wire
 fi

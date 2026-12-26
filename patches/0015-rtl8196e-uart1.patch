@@ -1,0 +1,159 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 21:07:48 +0000
+Subject: [PATCH] hw/mips/rtl8196e: UART1
+
+The second UART, which faces the radio of a gateway, was absent and read
+as 0. The kernel driver writes the modem control register, reads it back
+and said "MCR pattern incomplete: 0x00000000".
+
+It is now a 16550 at 0x18002100 on interrupt source 13, connected to the
+second -serial. The enable of its hardware flow control, MCR bit 5, which
+QEMU's 16550 drops, reads back as written, as on a Lidl gateway: 0x2b,
+0x0b and 0x28 were read there. The flow control itself is not modelled.
+UART0 has none and does not change.
+---
+ hw/mips/rtl8196e.c | 77 +++++++++++++++++++++++++++++++++-------------
+ 1 file changed, 56 insertions(+), 21 deletions(-)
+
+diff --git a/hw/mips/rtl8196e.c b/hw/mips/rtl8196e.c
+index f467cd1..4b40a96 100644
+--- a/hw/mips/rtl8196e.c
++++ b/hw/mips/rtl8196e.c
+@@ -8,6 +8,8 @@
+  *   -M rtl8196e[,flash=FILE] -kernel vmlinux
+  *       [-dtb DTB [-append ARGS] [-initrd FILE]]
+  *
++ * The first -serial is UART0, the second UART1.
++ *
+  * Direct boot starts the CPU at the ELF entry with the UHI convention: a0 = -2
+  * and a1 = the devicetree's KSEG0 address when -dtb is given (a0 = 0
+  * otherwise). -append replaces /chosen/bootargs and -initrd sets
+@@ -542,12 +544,22 @@ static const MemoryRegionOps rom_ops = {
+ };
+ 
+ /* ------------------------------------------------------------------ */
+-/* UART0: a 16550 whose registers sit in byte 0 of each 32-bit word,    */
++/* UARTs: a 16550 whose registers sit in byte 0 of each 32-bit word,    */
+ /* written either as bytes or as words with the byte in bits 31:24.     */
+ 
++#define UART_MCR            0x10
++#define UART_MCR_AFE        0x20
++
++/*
++ * Only UART1 has hardware flow control. Its enable, MCR bit 5, reads back as
++ * written, but it stops nothing here: QEMU's 16550 has no RTS and CTS pins.
++ */
+ typedef struct {
+     MemoryRegion mr;
+     MemoryRegion *inner;
++    const char *name;
++    bool has_afe;
++    uint8_t afe;
+ } RtlUart;
+ 
+ static uint64_t uart_read(void *opaque, hwaddr addr, unsigned size)
+@@ -556,12 +568,15 @@ static uint64_t uart_read(void *opaque, hwaddr addr, unsigned size)
+     uint64_t v = 0;
+ 
+     if (addr & 3) {
+-        qemu_log_mask(LOG_GUEST_ERROR, "uart0: %u-byte read at +0x%02x\n",
+-                      size, (unsigned)addr);
++        qemu_log_mask(LOG_GUEST_ERROR, "%s: %u-byte read at +0x%02x\n",
++                      s->name, size, (unsigned)addr);
+         return 0;
+     }
+     memory_region_dispatch_read(s->inner, addr, &v, MO_8,
+                                 MEMTXATTRS_UNSPECIFIED);
++    if (addr == UART_MCR) {
++        v |= s->afe;
++    }
+     return size == 4 ? v << 24 : v;
+ }
+ 
+@@ -570,13 +585,16 @@ static void uart_write(void *opaque, hwaddr addr, uint64_t val, unsigned size)
+     RtlUart *s = opaque;
+ 
+     if (addr & 3) {
+-        qemu_log_mask(LOG_GUEST_ERROR, "uart0: %u-byte write 0x%x at +0x%02x\n",
+-                      size, (unsigned)val, (unsigned)addr);
++        qemu_log_mask(LOG_GUEST_ERROR, "%s: %u-byte write 0x%x at +0x%02x\n",
++                      s->name, size, (unsigned)val, (unsigned)addr);
+         return;
+     }
+-    memory_region_dispatch_write(s->inner, addr,
+-                                 size == 4 ? (val >> 24) & 0xff : val & 0xff,
+-                                 MO_8, MEMTXATTRS_UNSPECIFIED);
++    val = size == 4 ? (val >> 24) & 0xff : val & 0xff;
++    if (addr == UART_MCR && s->has_afe) {
++        s->afe = val & UART_MCR_AFE;
++    }
++    memory_region_dispatch_write(s->inner, addr, val, MO_8,
++                                 MEMTXATTRS_UNSPECIFIED);
+ }
+ 
+ static const MemoryRegionOps uart_ops = {
+@@ -587,6 +605,33 @@ static const MemoryRegionOps uart_ops = {
+     .impl = { .min_access_size = 1, .max_access_size = 4 },
+ };
+ 
++static void uart_reset(void *opaque)
++{
++    RtlUart *s = opaque;
++
++    s->afe = 0;
++}
++
++static void uart_new(const char *name, hwaddr base, Chardev *chr, qemu_irq irq,
++                     bool has_afe)
++{
++    RtlUart *s = g_new0(RtlUart, 1);
++    DeviceState *dev = qdev_new(TYPE_SERIAL_MM);
++
++    s->name = name;
++    s->has_afe = has_afe;
++    qdev_prop_set_uint8(dev, "regshift", 2);
++    qdev_prop_set_uint32(dev, "baudbase", 200000000 / 16);
++    qdev_prop_set_chr(dev, "chardev", chr);
++    qdev_prop_set_uint8(dev, "endianness", DEVICE_BIG_ENDIAN);
++    sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
++    sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, irq);
++    s->inner = sysbus_mmio_get_region(SYS_BUS_DEVICE(dev), 0);
++    memory_region_init_io(&s->mr, NULL, &uart_ops, s, name, 0x100);
++    memory_region_add_subregion(get_system_memory(), base, &s->mr);
++    qemu_register_reset(uart_reset, s);
++}
++
+ /* ------------------------------------------------------------------ */
+ /* Plain register files: system controller, memory controller, GPIO    */
+ 
+@@ -842,8 +887,6 @@ static void rtl8196e_init(MachineState *machine)
+     RtlIntc *intc = g_new0(RtlIntc, 1);
+     RtlTimer *tc = g_new0(RtlTimer, 1);
+     RtlSpi *spi = g_new0(RtlSpi, 1);
+-    RtlUart *uart = g_new0(RtlUart, 1);
+-    DeviceState *dev;
+     RtlRegs *gpio, *sysc;
+     int i;
+ 
+@@ -916,17 +959,9 @@ static void rtl8196e_init(MachineState *machine)
+     tc_reset(tc);
+     qemu_register_reset(tc_reset, tc);
+ 
+-    /* UART0 */
+-    dev = qdev_new(TYPE_SERIAL_MM);
+-    qdev_prop_set_uint8(dev, "regshift", 2);
+-    qdev_prop_set_uint32(dev, "baudbase", 200000000 / 16);
+-    qdev_prop_set_chr(dev, "chardev", serial_hd(0));
+-    qdev_prop_set_uint8(dev, "endianness", DEVICE_BIG_ENDIAN);
+-    sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+-    sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, intc->in[12]);
+-    uart->inner = sysbus_mmio_get_region(SYS_BUS_DEVICE(dev), 0);
+-    memory_region_init_io(&uart->mr, NULL, &uart_ops, uart, "uart0", 0x100);
+-    memory_region_add_subregion(sys, 0x18002000, &uart->mr);
++    /* UART1, the second -serial, faces the radio of a gateway */
++    uart_new("uart0", 0x18002000, serial_hd(0), intc->in[12], false);
++    uart_new("uart1", 0x18002100, serial_hd(1), intc->in[13], true);
+ 
+     /* SPI NOR */
+     spi->fd = rtl_flash_path ? open(rtl_flash_path, O_RDWR) : -1;

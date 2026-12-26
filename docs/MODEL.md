@@ -79,9 +79,35 @@ Not modelled:
 | Watchdog | modelled; expiry resets the machine, RAM and flash survive |
 | Chip id, revision, straps | `0x8196e001`, 2, `0x00100218`: a Lidl gateway at 400 MHz (measured). Bit 23 of the straps is clear after the power-on and set after every later reset (measured). `strap=` gives others: `0x00104218` was read at 380 MHz |
 | GPIO | register file, inputs from `gpio-in` |
-| UART1 | **absent**: nothing answers for the Zigbee chip of a gateway |
+| UART1 | 16550 on the second `-serial`, interrupt source 13, see below. Nothing answers for the Zigbee chip of a gateway |
 | PCIe, Wi-Fi | **absent**: reads as 0 |
 | Anything else | reads as 0, logged under `-d unimp` |
+
+### UART1
+
+The UART that faces the radio of a gateway. Registers and interrupt source as in the
+driver of rtl8196e-linux (documented).
+
+- `MCR`, `0x18002110`: a 32-bit access has the register in bits 31:24. Written with
+  RTS/CTS flow control on, off, and with the lines dropped (`B0`), it reads
+  `0x2b000000`, `0x0b000000` and `0x28000000`, as on a Lidl gateway (measured,
+  rtl8196e-linux, `AUDIT.md` of the 8250 driver).
+- Bit 5 of `MCR` is the enable of the hardware flow control. UART0 has none
+  (documented) and drops the bit here (assumed).
+- `MCR` after a reset is `0x08`, the value of QEMU's 16550 (assumed).
+
+Not modelled:
+
+- **The flow control itself.** The enable reads back and stops nothing: no RTS
+  falls when the FIFO fills, and CTS always reads as asserted. A driver that gets
+  RTS/CTS wrong works here.
+- **The pin mux.** On a board UART1 needs bits 1, 3 and 6 of `PIN_MUX_SEL`
+  (documented); here it works without.
+- **The baud rate.** Bytes pass at once. The chip divides by the divisor plus one
+  (measured, in the driver); QEMU by the divisor, which matters only if the
+  second `-serial` is a real serial port.
+- The driver's two workarounds: overruns with a receive trigger above 1, and a
+  receive timeout that stays pending with an empty FIFO.
 
 ## Ethernet
 
