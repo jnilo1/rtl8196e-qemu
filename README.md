@@ -1,5 +1,9 @@
 # rtl8196e-qemu
 
+> ⭐ **Is this project useful to you? Please consider
+> [giving it a GitHub star](https://github.com/jnilo1/rtl8196e-qemu).** It
+> helps others discover the project and motivates continued development.
+
 A QEMU model of the **Realtek RTL8196E**, the SoC of many small routers and
 smart-home gateways, with its Lexra RLX4181 core. It boots a Linux kernel
 directly, or a whole flash image through its own bootloader, without hardware.
@@ -21,8 +25,8 @@ to an issue or a pull request.
 
 ## Run it in a container
 
-Each release, from v1.0.0 on, has a container with QEMU, the plugins and a small
-demonstration kernel (x86-64). Until then, build it as below.
+Each release has a container with QEMU, the plugins and a small demonstration
+kernel (x86-64):
 
 ```bash
 docker run --rm -it ghcr.io/jnilo1/rtl8196e-qemu:1.0.0      # boots it; Ctrl-A x quits
