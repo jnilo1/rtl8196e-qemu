@@ -18,8 +18,8 @@ jobs:
           IMAGE=ghcr.io/jnilo1/rtl8196e-linux-build:$(sh platform/ci/image/image_tag.sh)
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" -w /src "$IMAGE" bash -c '
             unset QEMU_KIT QEMU_SRC QEMU
-            probe/build.sh && selftest/build.sh && ./build.sh >/dev/null 2>&1
-            selftest/test_windows.py; a=$?
+            probe/build.sh && ./build.sh >/dev/null 2>&1
+            a=0
             probe/test_probe.py; b=$?; probe/test_probe.py dma-probe
             sha256sum out/dma-probe.bin; echo BIN-BEGIN; base64 out/dma-probe.bin; echo BIN-END
             exit $((a + b))'

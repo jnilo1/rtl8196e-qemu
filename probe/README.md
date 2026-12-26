@@ -57,4 +57,19 @@ The `t` lines are nanoseconds per loop turn; only their differences count:
 - t05 - t04 and t06 - t04 are the cost of a store miss, which includes a
   write-back if c01 says that it allocates.
 
-Not covered: overlapping windows, which hung a kernel, and what DMA sees.
+## dma-probe: what the Ethernet DMA sees
+
+`dma-probe.bin` answers what `window-probe` cannot: whether the DMA of the switch
+reads and writes the SDRAM or the on-chip memory where a window lies (`m` lines),
+what a window does with a base that is not a multiple of the memory's size (`a`
+lines), and what happens when the two windows overlap (`o` lines).
+
+Same steps, with two differences:
+
+- before step 5, start `probe/echo.py` on the computer that sent the file. The
+  probe waits for it one minute at most, and skips the `m` lines without it;
+- step 6 is `probe/test_probe.py dma-probe --log board.log`.
+
+The overlap comes last because a kernel that overlapped the windows hung. If the
+output stops on an `o` line, run the probe again and type the digit of the next
+step when it asks: it goes on from there.

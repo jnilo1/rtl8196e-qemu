@@ -52,9 +52,13 @@
 #define REG16(a)	(*(volatile unsigned short *)(a))
 #define REG8(a)		(*(volatile unsigned char *)(a))
 
-static unsigned char mac[6], host_mac[6];
-static u32 ip, host_ip, host_vlan;
-static unsigned char host_port;
+/* Who and where the computer is, after hello(). At a fixed place: the linker
+ * script has no .bss. */
+struct net {
+	unsigned char mac[6], host_mac[6];
+	u32 ip, host_ip, host_vlan, host_port;
+};
+#define net		((struct net *)(PLAIN + 0x6000))
 
 static u32 now(void)
 {
@@ -109,8 +113,8 @@ static void frame(u32 buf, char c)
 	u32 i, sum = 0, h = buf + 14;
 
 	for (i = 0; i < 6; i++) {
-		REG8(buf + i) = host_mac[i];
-		REG8(buf + 6 + i) = mac[i];
+		REG8(buf + i) = net->host_mac[i];
+		REG8(buf + 6 + i) = net->mac[i];
 	}
 	REG16(buf + 12) = 0x0800;
 	REG16(h) = 0x4500;
@@ -119,8 +123,8 @@ static void frame(u32 buf, char c)
 	REG16(h + 6) = 0;
 	REG16(h + 8) = 0x4011;			/* TTL 64, UDP */
 	REG16(h + 10) = 0;
-	put32(h + 12, ip);
-	put32(h + 16, host_ip);
+	put32(h + 12, net->ip);
+	put32(h + 16, net->host_ip);
 	for (i = 0; i < 20; i += 2)
 		sum += REG16(h + i);
 	sum = (sum & 0xffff) + (sum >> 16);
@@ -172,8 +176,8 @@ static void restart(u32 tx, u32 rx)
 		REG32(RX_RING + 4 * i) = ph | wrap | OWN;
 		REG32(MB_RING + 4 * i) = (ph + 0x20) | wrap | OWN;
 		ph = descriptor(SLOTS + i, tx, tx ? FRAME : 0, 0x8800);
-		REG8(ph + 15) = host_port;
-		REG16(ph + 16) = host_vlan;
+		REG8(ph + 15) = net->host_port;
+		REG16(ph + 16) = net->host_vlan;
 		REG32(TX_RING + 4 * i) = ph | wrap | (tx && !i ? OWN : 0);
 	}
 	REG32(CPUTPDCR0) = TX_RING;
@@ -229,21 +233,21 @@ static void arp(void)
 
 		if (REG32(RX_RING + 4 * i) & OWN)
 			return;
-		if (REG16(in + 12) != 0x0806 || REG16(in + 20) != 1 || get32(in + 38) != ip)
+		if (REG16(in + 12) != 0x0806 || REG16(in + 20) != 1 || get32(in + 38) != net->ip)
 			continue;
 		for (j = 0; j < FRAME; j++)
 			REG8(out + j) = 0;
 		for (j = 0; j < 6; j++) {
 			REG8(out + j) = REG8(in + 6 + j);
-			REG8(out + 6 + j) = mac[j];
-			REG8(out + 22 + j) = mac[j];
+			REG8(out + 6 + j) = net->mac[j];
+			REG8(out + 22 + j) = net->mac[j];
 			REG8(out + 32 + j) = REG8(in + 22 + j);
 		}
 		REG16(out + 12) = 0x0806;
 		for (j = 14; j < 20; j += 2)
 			REG16(out + j) = REG16(in + j);
 		REG16(out + 20) = 2;
-		put32(out + 28, ip);
+		put32(out + 28, net->ip);
 		put32(out + 38, get32(in + 28));
 		restart(out, PLAIN);
 		pause(20);
@@ -269,18 +273,18 @@ static int hello(void)
 		if (REG16(in + 12) != 0x0800 || REG16(in + 36) != PORT)
 			continue;
 		for (i = 0; i < 6; i++) {
-			mac[i] = REG8(in + i);
-			host_mac[i] = REG8(in + 6 + i);
+			net->mac[i] = REG8(in + i);
+			net->host_mac[i] = REG8(in + 6 + i);
 		}
-		if (mac[0] & 1) {
-			mac[0] = 2;
-			mac[1] = mac[2] = mac[3] = mac[4] = 0;
-			mac[5] = 6;
+		if (net->mac[0] & 1) {
+			net->mac[0] = 2;
+			net->mac[1] = net->mac[2] = net->mac[3] = net->mac[4] = 0;
+			net->mac[5] = 6;
 		}
-		host_ip = get32(in + 26);
-		ip = get32(in + 30);
-		host_port = 1 << (REG8(ph + 15) & 7);
-		host_vlan = REG16(ph + 16) & 0xfff;
+		net->host_ip = get32(in + 26);
+		net->ip = get32(in + 30);
+		net->host_port = 1 << (REG8(ph + 15) & 7);
+		net->host_vlan = REG16(ph + 16) & 0xfff;
 		return 1;
 	}
 	return 0;
@@ -583,11 +587,11 @@ void probe(void)
 	puts_("waiting for echo.py\n");
 	if (hello()) {
 		puts_("found ");
-		hex(host_ip);
+		hex(net->host_ip);
 		puts_(" on port mask ");
-		hex(host_port);
+		hex(net->host_port);
 		puts_(", VLAN ");
-		hex(host_vlan);
+		hex(net->host_vlan);
 		puts_("\n");
 		dma_probes();
 	} else
