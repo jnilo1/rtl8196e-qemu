@@ -1,5 +1,9 @@
 # rtl8196e-qemu
 
+> ⭐ **Is this project useful to you? Please consider
+> [giving it a GitHub star](https://github.com/jnilo1/rtl8196e-qemu).** It
+> helps others discover the project and motivates continued development.
+
 A QEMU model of the **Realtek RTL8196E**, the SoC of many small routers and
 smart-home gateways, with its Lexra RLX4181 core. It boots a Linux kernel
 directly, or a whole flash image through its own bootloader, without hardware.
