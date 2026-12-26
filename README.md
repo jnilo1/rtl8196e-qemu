@@ -12,6 +12,7 @@ What is here:
 | `patches-wire/` | optional: Ethernet links of finite rate and a peer in the guest's time, for throughput estimates |
 | `plugins/` | TCG plugins: instruction cache, data cache, cost model; offline replay of an instruction trace |
 | `selftest/` | bare-metal programs that check the model, no kernel needed |
+| `probe/` | a program to run on a board, from RAM: what I-MEM and D-MEM do there, compared with the model |
 | `docs/MODEL.md` | what is modelled, what is faked, what was measured on a board |
 
 It contains no vendor firmware: no bootloader, no flash dump. Never attach one
@@ -112,15 +113,15 @@ predict a speed. The scripts that drive them on a kernel are in rtl8196e-linux
 
 ```bash
 export PATH=/path/to/mips-lexra-linux-musl/bin:$PATH
-selftest/build.sh           # out/dmem.elf, out/dcache-pattern.elf
-selftest/test_dmem.py
+selftest/build.sh           # out/{dmem,imem,dcache-pattern}.elf
+selftest/test_windows.py    # D-MEM and I-MEM
 selftest/test_dcache.py
 ```
 
 They need the Lexra toolchain of rtl8196e-linux. Never replace it with a stock
-`mips-linux-gnu-gcc`, which emits instructions the core does not have. CI also
-runs the Ethernet tests of rtl8196e-linux, at the commit in `ci/platform.pin`,
-on the QEMU of each change.
+`mips-linux-gnu-gcc`, which emits instructions the core does not have. On the
+QEMU of each change, CI also runs the Ethernet tests of rtl8196e-linux, at the
+commit in `ci/platform.pin`, and boots a kernel with part of its code in I-MEM.
 
 ## Contributing
 

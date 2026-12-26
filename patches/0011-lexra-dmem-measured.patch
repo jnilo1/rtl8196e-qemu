@@ -1,0 +1,209 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 16:03:53 +0000
+Subject: [PATCH] target/mips/lexra, hw/mips/rtl8196e: match D-MEM as measured
+ on a board
+
+A bare-metal probe on a Lidl Silvercrest gateway corrects two choices of
+the D-MEM model:
+
+- D-MEM serves no instruction fetch. Code in the data window runs from the
+  RAM behind it, through KSEG0 as through KSEG1. The machine now gives the
+  CPU a second view of the system memory, without D-MEM, and the TLB fill
+  sends the fetches of the window there.
+- DW top ends the window, in steps of 1 KiB, instead of a fixed 8 KiB.
+
+The probe confirms the two others: a DW base written while the window is on
+moves it at once, and KSEG1 loads and stores go through the window.
+---
+ hw/mips/rtl8196e.c                    |  7 ++-
+ target/mips/cpu.h                     |  2 +
+ target/mips/internal.h                |  4 +-
+ target/mips/tcg/system/lexra_helper.c | 64 ++++++++++++++++++++-------
+ target/mips/tcg/system/tlb_helper.c   |  6 +--
+ 5 files changed, 62 insertions(+), 21 deletions(-)
+
+diff --git a/hw/mips/rtl8196e.c b/hw/mips/rtl8196e.c
+index 99c7885..6b149fa 100644
+--- a/hw/mips/rtl8196e.c
++++ b/hw/mips/rtl8196e.c
+@@ -810,6 +810,7 @@ static void rtl8196e_init(MachineState *machine)
+     MemoryRegion *cpu_sys = g_new(MemoryRegion, 1);
+     MemoryRegion *dmem = g_new(MemoryRegion, 1);
+     MemoryRegion *imem = g_new(MemoryRegion, 1);
++    MemoryRegion *fetch = g_new(MemoryRegion, 1);
+     DeviceState *cpudev;
+     Clock *cpuclk;
+     MIPSCPU *cpu;
+@@ -835,7 +836,8 @@ static void rtl8196e_init(MachineState *machine)
+      * data window sits (target/mips lexra_dmem_sync). Devices keep the system
+      * memory, so the switch's DMA reads the RAM behind the window. I-MEM sits
+      * out of reach of any 32-bit address: only a fetch in the instruction
+-     * window is sent there (lexra_imem_route).
++     * window is sent there (lexra_window_route). So does a second view of the
++     * system memory, for the fetches in the data window: D-MEM serves none.
+      */
+     memory_region_init(cpu_mem, NULL, "rtl8196e.cpu", UINT64_MAX);
+     memory_region_init_alias(cpu_sys, NULL, "rtl8196e.cpu-system", sys, 0,
+@@ -847,6 +849,9 @@ static void rtl8196e_init(MachineState *machine)
+     memory_region_init_ram(imem, NULL, "rtl8196e.imem", LEXRA_IMEM_SIZE,
+                            &error_fatal);
+     memory_region_add_subregion_overlap(cpu_mem, LEXRA_IMEM_PA, imem, 1);
++    memory_region_init_alias(fetch, NULL, "rtl8196e.cpu-fetch", sys, 0,
++                             512 * MiB);
++    memory_region_add_subregion_overlap(cpu_mem, LEXRA_FETCH_PA, fetch, 1);
+ 
+     /* mips_cpu_create_with_clock(), with that memory */
+     cpudev = qdev_new(machine->cpu_type);
+diff --git a/target/mips/cpu.h b/target/mips/cpu.h
+index 292aa99..688644c 100644
+--- a/target/mips/cpu.h
++++ b/target/mips/cpu.h
+@@ -1435,6 +1435,8 @@ void lexra_dmem_sync(CPUMIPSState *env);
+  */
+ #define LEXRA_IMEM_PA   0x100000000ULL
+ #define LEXRA_IMEM_SIZE 0x4000
++/* and the memory without D-MEM, for the fetches in the data window */
++#define LEXRA_FETCH_PA  0x200000000ULL
+ 
+ void cpu_mips_clock_init(MIPSCPU *cpu);
+ 
+diff --git a/target/mips/internal.h b/target/mips/internal.h
+index 2cdffa3..c078a2b 100644
+--- a/target/mips/internal.h
++++ b/target/mips/internal.h
+@@ -161,8 +161,8 @@ struct CPUMIPSTLBContext {
+ 
+ void lexra_cpu_reset(CPUMIPSState *env);
+ void lexra_mmu_init(CPUMIPSState *env);
+-vaddr lexra_imem_route(CPUMIPSState *env, vaddr address, hwaddr *physical,
+-                       int *prot, MMUAccessType access_type);
++vaddr lexra_window_route(CPUMIPSState *env, vaddr address, hwaddr *physical,
++                         int *prot, MMUAccessType access_type);
+ void lexra_mmu_fault(CPUMIPSState *env, target_ulong address);
+ void lexra_do_interrupt(CPUState *cs);
+ void sync_c0_status(CPUMIPSState *env, CPUMIPSState *cpu, int tc);
+diff --git a/target/mips/tcg/system/lexra_helper.c b/target/mips/tcg/system/lexra_helper.c
+index 087f545..b2b97c4 100644
+--- a/target/mips/tcg/system/lexra_helper.c
++++ b/target/mips/tcg/system/lexra_helper.c
+@@ -409,12 +409,34 @@ static void lexra_imem_off(CPUMIPSState *env)
+     }
+ }
+ 
++/*
++ * D-MEM is laid over the CPU's memory, but serves no instruction fetch: in its
++ * pages a fetch goes to LEXRA_FETCH_PA, where the board maps the same memory
++ * without D-MEM.
++ */
++static void lexra_dmem_route(CPUMIPSState *env, hwaddr *physical, int *prot,
++                             MMUAccessType access_type)
++{
++    uint32_t base = env->lexra.cp3[LX_CP3_DW_BASE] & LX_DW_BASE_MASK;
++
++    if (!env->lexra_dmem || *physical - base >= LX_DMEM_SIZE) {
++        return;
++    }
++    if (access_type == MMU_INST_FETCH) {
++        *physical += LEXRA_FETCH_PA;
++        *prot = PAGE_EXEC;
++    } else {
++        *prot &= ~PAGE_EXEC;
++    }
++}
++
+ /*
+  * Returns the size the QEMU TLB entry is good for: less than a page where the
+  * window ends inside it, so that every fetch there comes back here.
+  */
+-vaddr lexra_imem_route(CPUMIPSState *env, vaddr address, hwaddr *physical,
+-                       int *prot, MMUAccessType access_type)
++static vaddr lexra_imem_route(CPUMIPSState *env, vaddr address,
++                              hwaddr *physical, int *prot,
++                              MMUAccessType access_type)
+ {
+     uint32_t base = lexra_iw_base(env);
+     uint32_t size = lexra_window_size(base, env->lexra.cp3[LX_CP3_IW_TOP],
+@@ -437,6 +459,21 @@ vaddr lexra_imem_route(CPUMIPSState *env, vaddr address, hwaddr *physical,
+     return (offset | ~TARGET_PAGE_MASK) < size ? TARGET_PAGE_SIZE : 0x400;
+ }
+ 
++/* Where the on-chip memories send an access; the size is that of the entry. */
++vaddr lexra_window_route(CPUMIPSState *env, vaddr address, hwaddr *physical,
++                         int *prot, MMUAccessType access_type)
++{
++    vaddr size = TARGET_PAGE_SIZE;
++
++    if (env->lexra.imem_on) {
++        size = lexra_imem_route(env, address, physical, prot, access_type);
++    }
++    if (env->lexra.dmem_on) {
++        lexra_dmem_route(env, physical, prot, access_type);
++    }
++    return size;
++}
++
+ void helper_lexra_mtc0(CPUMIPSState *env, target_ulong arg, uint32_t reg,
+                        uint32_t sel)
+ {
+@@ -552,33 +589,30 @@ target_ulong helper_lexra_mfc3(CPUMIPSState *env, uint32_t reg)
+  * base moves. The board maps it in the CPU's memory only (env->lexra_dmem):
+  * a device that does DMA still reaches the RAM behind the window.
+  *
+- * Not known from the hardware, and chosen here: a DW base written while the
+- * window is on moves it at once; the window is 8 KiB whatever DW top says;
+- * instruction fetches in the window read D-MEM as loads do; accesses through
+- * KSEG1 go through the window like those through KSEG0.
++ * Measured on a Lidl gateway: loads and stores through KSEG1 go through the
++ * window like those through KSEG0; instruction fetches never do, they read
++ * the RAM (lexra_dmem_route); DW top ends the window, in steps of 1 KiB; a
++ * DW base written while the window is on moves it at once.
+  */
+ void lexra_dmem_sync(CPUMIPSState *env)
+ {
+     MemoryRegion *mr = env->lexra_dmem;
+     uint32_t base = env->lexra.cp3[LX_CP3_DW_BASE] & LX_DW_BASE_MASK;
+-    uint32_t top = env->lexra.cp3[LX_CP3_DW_TOP] & 0x1fffffff;
++    uint32_t size = lexra_window_size(base, env->lexra.cp3[LX_CP3_DW_TOP],
++                                      LX_DMEM_SIZE);
++    bool on = env->lexra.dmem_on && size;
+ 
+     if (!mr) {
+         return;
+     }
+-    if (env->lexra.dmem_on && (top | 0x3ff) != base + LX_DMEM_SIZE - 1) {
+-        qemu_log_mask(LOG_GUEST_ERROR, "lexra: D-MEM on with DW base 0x%08x "
+-                      "top 0x%08x: the window is modelled as 8 KiB at base\n",
+-                      env->lexra.cp3[LX_CP3_DW_BASE],
+-                      env->lexra.cp3[LX_CP3_DW_TOP]);
+-    }
+ 
+     BQL_LOCK_GUARD();
+     memory_region_transaction_begin();
+-    if (env->lexra.dmem_on) {
++    if (on) {
+         memory_region_set_address(mr, base);
++        memory_region_set_size(mr, size);
+     }
+-    memory_region_set_enabled(mr, env->lexra.dmem_on);
++    memory_region_set_enabled(mr, on);
+     memory_region_transaction_commit();
+ }
+ 
+diff --git a/target/mips/tcg/system/tlb_helper.c b/target/mips/tcg/system/tlb_helper.c
+index ba7a5ee..640b9fa 100644
+--- a/target/mips/tcg/system/tlb_helper.c
++++ b/target/mips/tcg/system/tlb_helper.c
+@@ -939,9 +939,9 @@ bool mips_cpu_tlb_fill(CPUState *cs, vaddr address, int size,
+     if (ret == TLBRET_MATCH) {
+         vaddr page_size = TARGET_PAGE_SIZE;
+ 
+-        if (env->lexra.imem_on) {
+-            page_size = lexra_imem_route(env, address, &physical, &prot,
+-                                         access_type);
++        if (env->lexra.imem_on || env->lexra.dmem_on) {
++            page_size = lexra_window_route(env, address, &physical, &prot,
++                                           access_type);
+         }
+         tlb_set_page(cs, address & TARGET_PAGE_MASK,
+                      physical & TARGET_PAGE_MASK, prot,

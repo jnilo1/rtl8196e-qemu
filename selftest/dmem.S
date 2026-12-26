@@ -19,7 +19,7 @@
  * Result on UART0, then the program loops:
  *
  *   dmem: PASS
- *   dmem: FAIL <n>     n = the check that failed (1-9 or G, see below)
+ *   dmem: FAIL <n>     n = the check that failed (1-9, G, T or X, see below)
  *
  * The window is only ever moved while D-MEM is off: whether the hardware
  * applies a new DW base while the window is on is not known, and nothing
@@ -42,6 +42,7 @@
 #define TAG_S		0x50000000	/* SDRAM content of A once the payload is in D-MEM */
 #define TAG_C		0xc0000000	/* written through the window only */
 
+#define CCTL_CACHES	0x00000202	/* write back D-cache, invalidate both */
 #define CCTL_DMEM_ON	0x00000400	/* CCTL bit 10, on a 0 -> 1 edge */
 #define CCTL_DMEM_OFF	0x00000800	/* CCTL bit 11, on a 0 -> 1 edge */
 
@@ -159,6 +160,43 @@ _start:
 	cctl_edge CCTL_DMEM_OFF
 	expect	'9', BLK_B, TAG_B
 	expect	'G', BLK_G, TAG_G
+
+	/* T: DW top ends the window, here after 4 KiB */
+	set_dw	BLK_A
+	cctl_edge CCTL_DMEM_ON
+	li	$8, ((BLK_A & 0x0fffe000) + DMEM_SIZE / 2 - 1)
+	mtc3	$8, $5
+	nop
+	nop
+	li	$6, 'T'
+	li	$8, (BLK_A + DMEM_SIZE / 2)
+	lw	$9, -4($8)
+	li	$10, (TAG_C | (DMEM_SIZE / 2 - 4))
+	bne	$9, $10, fail
+	lw	$9, 0($8)
+	li	$10, (TAG_S | (DMEM_SIZE / 2))
+	bne	$9, $10, fail
+	cctl_edge CCTL_DMEM_OFF
+
+	/* X: code runs from the SDRAM behind the window, never from D-MEM */
+	li	$25, BLK_A
+	li	$8, 0x03e00008		/* jr $31 */
+	li	$9, 0x34020001		/* ori $2, $0, 1 */
+	sw	$8, 0($25)
+	sw	$9, 4($25)
+	cctl_edge CCTL_CACHES
+	set_dw	BLK_A
+	cctl_edge CCTL_DMEM_ON
+	li	$8, 0x03e00008
+	li	$9, 0x34020002		/* ori $2, $0, 2 */
+	sw	$8, 0($25)
+	sw	$9, 4($25)
+	cctl_edge CCTL_CACHES
+	li	$6, 'X'
+	jalr	$25
+	li	$9, 1
+	bne	$2, $9, fail
+	cctl_edge CCTL_DMEM_OFF
 
 	la	$4, msg_pass
 	jal	puts
