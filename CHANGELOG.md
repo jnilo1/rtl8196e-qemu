@@ -4,6 +4,10 @@ Versions follow README.md, "Versions".
 
 ## [Unreleased]
 
+- UART1 is modelled, on the second `-serial`: it read as 0 until now, and the driver of
+  rtl8196e-linux reported `MCR pattern incomplete: 0x00000000`. The enable of its
+  hardware flow control reads back as on a board, but the flow control is not modelled.
+
 ## [1.0.0] - 2026-12-26
 
 First release as a repository of its own, split from rtl8196e-linux v1.5.1

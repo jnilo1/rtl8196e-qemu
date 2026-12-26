@@ -93,6 +93,10 @@ parameters from it.
 | `gpio-in=MASK` | `0xffffffff` | input levels of GPIO ports A to D. `(qemu) qom-set /machine gpio-in ...` changes them at run time |
 | `gpio-trace=FILE` | none | logs GPIO and pin mux register changes |
 
+The first `-serial` is UART0, the console. The second is UART1, which faces the radio
+of a gateway: `-serial mon:stdio -serial unix:radio,server=on,wait=off` puts it on a
+socket. Without a second one, what the guest sends there is lost.
+
 RAM is 32 MiB unless `-m` says otherwise. `-d unimp,guest_errors` logs every
 access to something that is not modelled.
 
@@ -123,6 +127,7 @@ selftest/build.sh           # out/{dmem,imem,dcache-pattern}.elf
 selftest/test_windows.py    # D-MEM and I-MEM
 selftest/test_dcache.py
 selftest/test_strap.py      # chip id and straps; no toolchain needed
+selftest/test_uart1.py      # UART1; no toolchain needed
 ```
 
 They need the Lexra toolchain of rtl8196e-linux. Never replace it with a stock
