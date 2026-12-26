@@ -72,8 +72,10 @@ static u32 per_ms(void)
 	return 200000 / (div ? div : 1);
 }
 
+/* For waiting loops: the watchdog, about 1.2 s, must only end a hang. */
 static int within(u32 start, u32 ms)
 {
+	kick();
 	return ((now() - start) & 0x0fffffff) < ms * per_ms();
 }
 
@@ -575,6 +577,9 @@ static void overlap_probes(void)
 
 void probe(void)
 {
+	/* the divider of a gateway's bootloader, where nothing has set one */
+	if (!(REG32(CDBR) >> 16))
+		REG32(CDBR) = 0x000e0000;
 	kick();
 	REG32(CPUIIMR) = 0;
 	edge(CACHES);
