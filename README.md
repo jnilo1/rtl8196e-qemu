@@ -21,8 +21,8 @@ to an issue or a pull request.
 
 ## Run it in a container
 
-Each release, from v1.0.0 on, has a container with QEMU, the plugins and a small
-demonstration kernel (x86-64). Until then, build it as below.
+Each release has a container with QEMU, the plugins and a small demonstration
+kernel (x86-64):
 
 ```bash
 docker run --rm -it ghcr.io/jnilo1/rtl8196e-qemu:1.0.0      # boots it; Ctrl-A x quits

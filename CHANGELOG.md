@@ -4,6 +4,8 @@ Versions follow README.md, "Versions".
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-26
+
 First release as a repository of its own, split from rtl8196e-linux v1.5.1
 (`tests/qemu/`) with the history of the files.
 
@@ -11,7 +13,8 @@ First release as a repository of its own, split from rtl8196e-linux v1.5.1
   v1.5.1: the work of Leon Weber, now named as the author in the headers of patches
   `0001` to `0006`.
 - I-MEM is modelled: a fill copies the SDRAM under the instruction window, and
-  the code of the window runs from that copy. Until now it ran from SDRAM.
+  the code of the window runs from that copy. In rtl8196e-linux v1.5.1 it
+  ran from SDRAM.
 - D-MEM no longer serves instruction fetches, and its window ends where its top
   register says.
 - An I-MEM or D-MEM window whose base is not a multiple of the memory's size serves
@@ -24,7 +27,7 @@ First release as a repository of its own, split from rtl8196e-linux v1.5.1
 - The machine shows the chip id, the revision and the straps of a Lidl gateway, not
   placeholders: a kernel prints `BOOTSTRAP = 8196e001 2 100218`, then `900218` after a
   reset. `strap=` gives other straps, for instance those of a board at 380 MHz.
-- `patches-wire/` and `WIRE=1`: the variant with links of finite rate, until now
+- `patches-wire/` and `WIRE=1`: the variant with links of finite rate, formerly
   part of the throughput bench of rtl8196e-linux.
 - I-cache, D-cache and cost plugins, trace replay, D-MEM, I-MEM and D-cache self-tests.
 - The D-cache plugin no longer loads a line on a store miss, as measured on a board:
@@ -33,3 +36,6 @@ First release as a repository of its own, split from rtl8196e-linux v1.5.1
 - Container with QEMU, the plugins and a demonstration kernel, for each release.
 - The cost plugin prices memory and pipeline as measured on a board on 2026-12-26. Its
   arguments are not those of the plugin of rtl8196e-linux v1.5.1.
+
+[Unreleased]: https://github.com/jnilo1/rtl8196e-qemu/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/jnilo1/rtl8196e-qemu/releases/tag/v1.0.0
