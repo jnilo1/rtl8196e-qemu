@@ -18,7 +18,13 @@ for p in window-probe dma-probe core-probe cctl-probe; do
     "${X}objcopy" -O binary "$out/$p.elf" "$out/$p.bin"
     "${X}nm" "$out/$p.elf" | grep -q '^80100000 T _start$' ||
         { echo "ERROR: _start of $p is not at 0x80100000, where the bootloader jumps" >&2; exit 1; }
-    # cctl-probe watches I-cache sets from 0x1800 up: its image must end below
-    [ "$p" != cctl-probe ] || [ "$(stat -c %s "$out/$p.bin")" -le $((0x1800)) ] ||
-        { echo "ERROR: $p is larger than 6 KiB" >&2; exit 1; }
+    # cctl-probe watches I-cache sets from 0x1800 up: its code must end below
+    if [ "$p" = cctl-probe ]; then
+        end=0
+        while read -r at size _; do
+            ((16#$at + 16#$size <= end)) || end=$((16#$at + 16#$size))
+        done < <("${X}nm" -S "$out/$p.elf" | grep -i ' t ' | grep -E '^[0-9a-f]+ [0-9a-f]+ ')
+        ((end > 0x80100000 && end <= 0x80101800)) ||
+            { printf 'ERROR: the code of %s ends at %x, past 80101800\n' "$p" "$end" >&2; exit 1; }
+    fi
 done
