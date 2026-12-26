@@ -18,6 +18,7 @@ export QEMU=$root/qemu-src/build/qemu-system-mips
 selftest/test_windows.py
 selftest/test_dcache.py
 probe/test_probe.py
+probe/test_probe.py dma-probe
 echo "=== rtl8196e-linux tests/qemu, standard build"
 "$platform/tests/qemu/build.sh"
 "$platform/tests/qemu/run_tests.py"

@@ -1,0 +1,23 @@
+dma-probe 1
+a01 I-MEM base + 4 KiB, run:            A A A A A A A A C C C C
+a02 D-MEM base + 4 KiB, load:           C C C C C C C C C C C C
+a03 the same, D-MEM off:                A A A A C C C C C C C C
+a04 I-MEM base + 1 KiB, run:            A A A A A A A A C C C C
+waiting for echo.py
+found *
+m01 sent from SDRAM (R):                R R R R
+m02 sent from D-MEM M, SDRAM S:         S S S S
+m03 sent from I-MEM M, SDRAM S:         S S S S
+m04 R received in D-MEM M, SDRAM S:     M M M M
+m05 the same, D-MEM off:                R R R R
+m06 R received in I-MEM M, SDRAM S:     R R R R
+m07 the same, run:                      M M M M
+overlap: type 1 to 6 to start at that step
+overlap: both windows at the same base
+o01 D-MEM turned on, run:               A A A A A A A A C C C C
+o02 D stored in 8 KiB, load:            D D D D C C C C C C C C
+o03 run:                                A A A A A A A A C C C C
+o04 I-MEM filled with D-MEM on, run:    C C C C C C C C C C C C
+o05 D-MEM off, load:                    C C C C C C C C C C C C
+o06 D-MEM on first, then I-MEM, run:    C C C C C C C C C C C C
+dma-probe: end, watchdog reset
