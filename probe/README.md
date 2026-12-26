@@ -49,7 +49,10 @@ on two lines, because QEMU has no cache: `i14` (a fill misses what is dirty in t
 D-cache) and `c05` (a line dropped from the D-cache never reached memory). Logs
 of other boards are welcome.
 
-The `t` lines are nanoseconds per loop turn; only their differences count:
+The `t` lines are nanoseconds per loop turn; only their differences count. The CPU
+ran near 380 MHz, not 400, in that log: the kernel booted right after printed the
+strap 0x00904218 and 370 BogoMIPS.
+
 
 - a load miss costs t02 - t01 (far line) or t03 - t01 (following line);
 - writing back the evicted line costs (t08 - t07) - (t02 - t01), or
@@ -71,6 +74,7 @@ Same steps, with two differences:
   most, and skips the `m` lines without an answer;
 - step 6 is `probe/test_probe.py dma-probe --log board.log`.
 
-The overlap comes last because a kernel that overlapped the windows hung. If the
+The overlap comes last because a kernel that overlapped the windows once hung; the
+Lidl gateway went through it. If the
 output stops on an `o` line, run the probe again and type the digit of the next
 step when it asks: it goes on from there.

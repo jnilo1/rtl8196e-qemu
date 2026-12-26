@@ -1,8 +1,8 @@
 dma-probe 2
-a01 I-MEM base + 4 KiB, run:            A A A A A A A A C C C C
+a01 I-MEM base + 4 KiB, run:            C C C C C C C C C C C C
 a02 D-MEM base + 4 KiB, load:           C C C C C C C C C C C C
-a03 the same, D-MEM off:                A A A A C C C C C C C C
-a04 I-MEM base + 1 KiB, run:            A A A A A A A A C C C C
+a03 the same, D-MEM off:                C C C C C C C C C C C C
+a04 I-MEM base + 1 KiB, run:            C C C C C C C C C C C C
 waiting for echo.py
 found *
 m01 sent from SDRAM (R):                R R R R

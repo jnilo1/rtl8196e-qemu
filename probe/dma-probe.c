@@ -18,7 +18,7 @@
  * address of that bootloader, 192.168.1.6. Descriptors and ordinary buffers are
  * uncached, away from the windows.
  *
- * The overlap comes last, because a kernel that overlapped the windows hung.
+ * The overlap comes last, because a kernel that overlapped the windows once hung.
  * Each line is printed before its step, and the watchdog ends a hang. A digit
  * typed on the console when the probe asks skips the steps before it.
  */
