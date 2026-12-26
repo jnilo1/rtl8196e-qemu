@@ -79,7 +79,11 @@ The costs and the comparison with the board are in rtl8196e-linux,
 | | I-cache | D-cache |
 |---|---|---|
 | Size, line | 16 KiB, 16 bytes | 8 KiB, 16 bytes |
-| Ways | 2 | 2 (measured) |
-| Replacement | LRU | LRU; the board says LRU or FIFO |
-| Store miss | | fills the line (assumed) |
-| Indexing | physical | physical (assumed) |
+| Ways, measured | 2, LRU | 2; LRU or FIFO |
+| Replacement in the model | LRU | LRU |
+| Store hit | | stays in the line: write-back (measured) |
+| Store miss | | goes to memory, does not load the line (measured) |
+| Indexing | physical (measured) | physical (assumed) |
+
+Measured from user space on a Lidl gateway, 2026-12-26 (rtl8196e-linux,
+`tests/qemu/nat/README.md`).

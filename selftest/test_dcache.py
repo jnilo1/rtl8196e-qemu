@@ -23,7 +23,7 @@ KIT = Path(__file__).resolve().parents[1]
 WIN = (0x80300000, 0x80302000)
 TIMEOUT = 20
 FIELDS = ("k_load", "k_store", "k_miss", "u_load", "u_store", "u_miss",
-          "w_load", "w_store", "uncached", "inval_line", "inval_all")
+          "w_load", "w_store", "uncached", "inval_line", "inval_all", "k_smiss", "u_smiss")
 
 
 def expected(ways):
@@ -31,7 +31,7 @@ def expected(ways):
     def turns(lines):   # `lines` lines of one set, read in turn 10 times
         return {"k_load": 10 * lines, "k_miss": lines if lines <= ways else 10 * lines}
     return [{}, turns(2), turns(3), turns(5),
-            {"k_load": 3, "k_store": 1, "k_miss": 3, "inval_line": 1, "inval_all": 1},
+            {"k_load": 3, "k_store": 3, "k_miss": 3, "k_smiss": 2, "inval_line": 1, "inval_all": 1},
             {"uncached": 4},
             {"k_load": 1, "k_miss": 1, "w_load": 3, "w_store": 2}]
 

@@ -8,10 +8,14 @@
  * three lines for strides of 4, 8 and 16 KiB, so ways=2 is the default and
  * 1 or 4 remain for what-if studies.
  *
+ * A store that misses goes to memory and does not load the line, so it leaves
+ * the cache as it was (measured on a Lidl board from user space, 2026-12-26:
+ * a load of a line just stored still pays the full miss). Such stores are
+ * counted apart: a "miss" below is a line loaded, by a load.
+ *
  * What the board measurement supports: 2 ways, and LRU (or FIFO) replacement,
  * which a cyclic walk cannot tell apart. What the model assumes beyond it:
  *   - LRU rather than FIFO, physically indexed;
- *   - a store miss fills the line, as a load miss does (write-allocate);
  *   - KSEG1 and device accesses do not touch the cache;
  *   - "cache 0x15, off(base)" drops one line and a 0 -> 1 edge of CCTL bit 0
  *     or bit 9 drops them all (c-lexra.c: CACHE_DCACHE_FLUSH and
@@ -34,6 +38,7 @@
  *              w_load .. w_store ..             accesses in the window
  *              uncached ..                      KSEG1 and device accesses
  *              inval_line .. inval_all ..       invalidations seen
+ *              k_smiss .. u_smiss ..            stores that missed
  *   D <KSEG0 line> <accesses> <misses> <first> <inval> <capacity> <conflict>
  *                                               per cached KSEG0 data line
  *   P <pc> <accesses> <misses> <first> <inval> <capacity> <conflict>
@@ -43,8 +48,8 @@
  *   end N
  *
  * Every miss of the modelled cache gets one class, in this order:
- *   first     the line was never accessed before (since the plugin started);
- *   inval     the line was dropped by an invalidation since its last access
+ *   first     the line was never in the cache before (since the plugin started);
+ *   inval     the line was dropped by an invalidation since it was last held
  *             (cache 0x15 on that line, or a CCTL flush while it was held);
  *   capacity  a fully associative LRU cache of the same size would also miss;
  *   conflict  that fully associative cache would have held the line.
@@ -80,7 +85,7 @@ static FILE *out;
 static unsigned interval;
 
 static uint64_t k_load, k_store, k_miss, u_load, u_store, u_miss;
-static uint64_t w_load, w_store, uncached, inval_line, inval_all;
+static uint64_t w_load, w_store, uncached, inval_line, inval_all, k_smiss, u_smiss;
 
 /* fully associative LRU shadow of the same size, for the capacity/conflict split */
 #define FA_N (SIZE / LINE)
@@ -88,7 +93,7 @@ static uint64_t fa_line[FA_N];
 static int fa_prev[FA_N], fa_next[FA_N], fa_head = -1, fa_tail = -1, fa_free[FA_N], fa_nfree;
 static GHashTable *fa_map;          /* physical line number -> slot + 1 */
 
-/* one bit per physical line: seen once, and invalidated since its last access */
+/* one bit per physical line: held once, and invalidated since it was last held */
 #define PHYS_LINES ((256u << 20) / LINE)
 static uint8_t *seen, *invpend;
 
@@ -154,8 +159,8 @@ static void fa_push_head(int i)
     }
 }
 
-/* Returns 1 on a miss of the fully associative shadow; the line is in it afterwards. */
-static int fa_access(uint64_t pline)
+/* Returns 1 on a miss of the fully associative shadow; a load then puts the line in it. */
+static int fa_access(uint64_t pline, bool store)
 {
     gpointer key = GUINT_TO_POINTER((guint)(pline / LINE));
     int i = GPOINTER_TO_INT(g_hash_table_lookup(fa_map, key)) - 1;
@@ -164,6 +169,9 @@ static int fa_access(uint64_t pline)
         fa_unlink(i);
         fa_push_head(i);
         return 0;
+    }
+    if (store) {
+        return 1;
     }
     if (fa_nfree) {
         i = fa_free[--fa_nfree];
@@ -200,8 +208,8 @@ static void fa_reset(void)
     }
 }
 
-/* Returns 1 on a miss; the line is in the cache afterwards. */
-static int access_line(uint64_t pline)
+/* Returns 1 on a miss; a load then puts the line in the cache, a store does not. */
+static int access_line(uint64_t pline, bool store)
 {
     unsigned set = (pline / LINE) % sets;
     uint64_t tag = pline / LINE / sets;
@@ -213,6 +221,9 @@ static int access_line(uint64_t pline)
             stamp[set][w] = clock_now;
             return 0;
         }
+    }
+    if (store) {
+        return 1;
     }
     for (unsigned w = 0; w < ways; w++) {
         if (!valid[set][w]) {
@@ -268,9 +279,10 @@ static void dump(void)
     fprintf(out, "interval %u k_load %" PRIu64 " k_store %" PRIu64 " k_miss %" PRIu64
             " u_load %" PRIu64 " u_store %" PRIu64 " u_miss %" PRIu64
             " w_load %" PRIu64 " w_store %" PRIu64 " uncached %" PRIu64
-            " inval_line %" PRIu64 " inval_all %" PRIu64 "\n",
+            " inval_line %" PRIu64 " inval_all %" PRIu64
+            " k_smiss %" PRIu64 " u_smiss %" PRIu64 "\n",
             interval, k_load, k_store, k_miss, u_load, u_store, u_miss,
-            w_load, w_store, uncached, inval_line, inval_all);
+            w_load, w_store, uncached, inval_line, inval_all, k_smiss, u_smiss);
     g_hash_table_iter_init(&it, lines);
     while (g_hash_table_iter_next(&it, &k, &v)) {
         const struct linestat *l = v;
@@ -293,7 +305,7 @@ static void dump(void)
     fflush(out);
     interval++;
     k_load = k_store = k_miss = u_load = u_store = u_miss = 0;
-    w_load = w_store = uncached = inval_line = inval_all = 0;
+    w_load = w_store = uncached = inval_line = inval_all = k_smiss = u_smiss = 0;
     g_hash_table_remove_all(lines);
     g_hash_table_remove_all(pcs);
     memset(set_miss, 0, sizeof(set_miss));
@@ -353,13 +365,23 @@ static void mem(unsigned int cpu, qemu_plugin_meminfo_t info, uint64_t vaddr64, 
     /* an access is within one line unless it is unaligned across two */
     for (uint32_t v = vaddr & ~(LINE - 1); v <= (last & ~(LINE - 1)); v += LINE) {
         uint64_t pline = (phys & ~(uint64_t)(LINE - 1)) + (v - (vaddr & ~(LINE - 1)));
-        int miss = access_line(pline);
-        int fa_miss = fa_access(pline);
+        int miss = access_line(pline, store);
+        int fa_miss = fa_access(pline, store);
         bool first = !bit_get(seen, pline), inval = bit_get(invpend, pline);
         struct linestat *ls = NULL;
 
-        bit_put(seen, pline, true);
-        bit_put(invpend, pline, false);
+        if (store && miss) {
+            /* gone to memory: the line is no more in the cache than before */
+            if (kernel) {
+                k_smiss++;
+            } else {
+                u_smiss++;
+            }
+            miss = 0;
+        } else {
+            bit_put(seen, pline, true);
+            bit_put(invpend, pline, false);
+        }
         if (kernel) {
             k_miss += miss;
         } else {

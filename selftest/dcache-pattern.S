@@ -16,7 +16,8 @@
  *   interval 1  2 lines in turn, 10 rounds
  *   interval 2  3 lines in turn, 10 rounds
  *   interval 3  5 lines in turn, 10 rounds
- *   interval 4  one line: store, load, cache 0x15, load, CCTL bit 9, load
+ *   interval 4  one line: store twice, load, store, cache 0x15, load,
+ *               CCTL bit 9, load. A store that misses does not load the line
  *   interval 5  4 loads through KSEG1
  *   interval 6  3 loads and 2 stores in WIN (the plugin's win_lo/win_hi),
  *               1 load just above it
@@ -63,8 +64,10 @@ _start:
 	jal	mark
 
 	li	$4, (AREA + 0x300)
-	sw	$0, 0($4)		/* miss */
-	lw	$8, 0($4)		/* hit */
+	sw	$0, 0($4)		/* store miss */
+	sw	$0, 4($4)		/* store miss again */
+	lw	$8, 0($4)		/* miss */
+	sw	$0, 0($4)		/* hit */
 	.set	push
 	.set	mips3
 	cache	0x15, 0($4)
