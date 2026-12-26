@@ -13,3 +13,5 @@ First release as a repository of its own, split from rtl8196e-linux v1.5.1
   part of the throughput bench of rtl8196e-linux.
 - I-cache, D-cache and cost plugins, trace replay, D-MEM and D-cache self-tests.
 - Container with QEMU, the plugins and a demonstration kernel, for each release.
+- The cost plugin prices memory and pipeline as measured on a board on 2026-12-26. Its
+  arguments are not those of the plugin of rtl8196e-linux v1.5.1.
