@@ -24,12 +24,12 @@ import threading
 HERE = Path(__file__).resolve().parent
 KIT = HERE.parent
 TIMEOUT = 60
-STARTS = ("window-probe 3", "dma-probe 3")
+STARTS = ("window-probe 3", "dma-probe 4")
 
 
 HOST, BOARD = bytes.fromhex("020000000002"), b"\xff" * 6
 HOST_IP, BOARD_IP = bytes([192, 168, 1, 2]), bytes([192, 168, 1, 6])
-PORT, SIZE, HELLO = 4096, 256, 64
+PORT, SIZE, HELLO = 4096, 80, 64
 
 
 def datagram(payload):

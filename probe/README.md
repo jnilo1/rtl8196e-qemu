@@ -74,7 +74,13 @@ Same steps, with two differences:
   most, and skips the `m` lines without an answer;
 - step 6 is `probe/test_probe.py dma-probe --log board.log`.
 
-The overlap comes last because a kernel that overlapped the windows once hung; the
-Lidl gateway went through it. If the
-output stops on an `o` line, run the probe again and type the digit of the next
+The overlap comes last because a kernel that overlapped the windows once hung. If
+the output stops on an `o` line, run the probe again and type the digit of the next
 step when it asks: it goes on from there.
+
+A Lidl gateway went through it on 2026-12-26 and answers as the model does:
+`boards/lidl-gateway-dma-2026-12-26.log`. That was dma-probe 3, whose frames were 298
+bytes long. Only their first 128 bytes, one burst of the DMA, left the board as they
+were in memory; the rest was left over from older frames, for a reason not found.
+What the DMA reads and writes is known from the ten functions of that part.
+dma-probe 4 sends 122 bytes instead, and has run in QEMU only.

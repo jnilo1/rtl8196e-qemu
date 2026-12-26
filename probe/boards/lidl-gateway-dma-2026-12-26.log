@@ -1,0 +1,28 @@
+# dma-probe 3 on a Lidl gateway, 2026-12-26, CPU near 380 MHz. The m lines sample
+# functions 0, 9, 22 and 31: 22 and 31 lie after the first 128 bytes of the frame,
+# which are the only ones that left the board whole (README.md). The address of the
+# computer and the raw words of the damaged part, remains of network traffic, are
+# left out.
+dma-probe 3
+a01 I-MEM base + 4 KiB, run:            C C C C C C C C C C C C
+a02 D-MEM base + 4 KiB, load:           C C C C C C C C C C C C
+a03 the same, D-MEM off:                C C C C C C C C C C C C
+a04 I-MEM base + 1 KiB, run:            C C C C C C C C C C C C
+waiting for echo.py
+found (left out) on port mask 00000010, VLAN 00000001
+m01 sent from SDRAM (R):                R R ? ?
+m02 sent from D-MEM M, SDRAM S:         S S ? ?
+m03 sent from I-MEM M, SDRAM S:         S S ? ?
+m04 R received in D-MEM M, SDRAM S:     M M M M
+m05 the same, D-MEM off:                R R ? ?
+m06 R received in I-MEM M, SDRAM S:     R R ? ?
+m07 the same, run:                      M M M M
+overlap: type 1 to 6 to start at that step
+overlap: both windows at the same base
+o01 D-MEM turned on, run:               A A A A A A A A C C C C
+o02 D stored in 8 KiB, load:            D D D D C C C C C C C C
+o03 run:                                A A A A A A A A C C C C
+o04 I-MEM filled with D-MEM on, run:    C C C C C C C C C C C C
+o05 D-MEM off, load:                    C C C C C C C C C C C C
+o06 D-MEM on first, then I-MEM, run:    C C C C C C C C C C C C
+dma-probe: end, watchdog reset

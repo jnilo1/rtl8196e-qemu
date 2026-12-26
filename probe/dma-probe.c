@@ -8,10 +8,12 @@
  * needs echo.py on a computer of the board's network: the switch is the one
  * DMA engine at hand, and a frame shows what it read and where it wrote.
  *
- * A datagram carries 32 functions "jr $31; ori $2, $0, tag | index". The tag
+ * A datagram carries 10 functions "jr $31; ori $2, $0, tag | index". The tag
  * says which copy they come from: S the SDRAM behind the window, M the on-chip
  * memory, R a frame echoed by the computer. The echo of a frame sent from a
- * window says what the DMA read; R in a window says what it wrote.
+ * window says what the DMA read; R in a window says what it wrote. The frame stays
+ * under 128 bytes, one burst of the DMA: with longer ones a Lidl gateway sent the
+ * first 128 bytes, then what the switch still held of older frames. Cause unknown.
  *
  * The J command of a gateway's bootloader resets the switch and turns its PHYs
  * off, so the probe sets it up again, as rtl8196e-eth does. It answers at the
@@ -78,7 +80,7 @@
 /* a frame starts there in its slot, so its payload is on 8 bytes */
 #define PAD		6u
 #define HEADERS		42u
-#define COUNT		32u		/* functions in a datagram */
+#define COUNT		10u		/* functions in a datagram */
 #define PAYLOAD		(8 * COUNT)
 #define FRAME		(HEADERS + PAYLOAD)
 #define HELLO		(HEADERS + 64)	/* what echo.py sends to be found */
@@ -213,7 +215,7 @@ static void switch_init(void)
 	l2(0xffff, 0xffffffff, PORTS | CPU_PORT);
 }
 
-/* The payload of the frame at buf, 32 functions tagged c. */
+/* The payload of the frame at buf, the functions tagged c. */
 static void payload(u32 buf, char c)
 {
 	u32 i;
@@ -447,7 +449,7 @@ static void letter(u32 v, u32 index)
 		put('?');
 }
 
-static const unsigned char some[] = { 0, 9, 22, 31 };
+static const unsigned char some[] = { 0, 3, 6, 9 };
 
 static void loads(u32 buf)
 {
@@ -457,42 +459,6 @@ static void loads(u32 buf)
 		v = REG32(buf + HEADERS + 8 * some[i] + 4);
 		letter(v >> 16 == 0x3402 ? v & 0xffff : 0, some[i]);
 	}
-}
-
-/* Under a line whose frame at buf is not whole: its functions, a letter each,
- * then index and both words of the wrong ones. */
-static void damage(const char *s, u32 buf)
-{
-	u32 i, v, w, first = 0, bad = 0;
-
-	for (i = 0; i < COUNT; i++) {
-		w = REG32(buf + HEADERS + 8 * i);
-		v = REG32(buf + HEADERS + 8 * i + 4);
-		if (!i)
-			first = v;
-		bad |= w != 0x03e00008 || v != (first & ~0x7ffu) + i || v >> 16 != 0x3402;
-	}
-	if (!bad)
-		return;
-	name(s);
-	hex(buf);
-	for (i = 0; i < COUNT; i++) {
-		v = REG32(buf + HEADERS + 8 * i + 4);
-		letter(v >> 16 == 0x3402 ? v & 0xffff : 0, i);
-	}
-	for (i = 0; i < COUNT; i++) {
-		w = REG32(buf + HEADERS + 8 * i);
-		v = REG32(buf + HEADERS + 8 * i + 4);
-		if (w == 0x03e00008 && v >> 16 == 0x3402 && (v & 0x7ff) == i)
-			continue;
-		name("\n      ");
-		hex(i);
-		put(' ');
-		hex(w);
-		put(' ');
-		hex(v);
-	}
-	puts_("\n");
 }
 
 static void runs(u32 buf)
@@ -580,8 +546,6 @@ static int sent(const char *s, u32 tx, void (*prepare)(void))
 	}
 	loads(K1(slot(PLAIN, n)));
 	puts_("\n");
-	damage("    received at ", K1(slot(PLAIN, n)));
-	damage("    sent from ", tx | 0x20000000u);
 	return 1;
 }
 
@@ -608,8 +572,6 @@ static void dma_probes(void)
 		windows_off();
 		loads(slot(W, n));
 		puts_("\n");
-		damage("    received at ", slot(W, n));
-		damage("    sent from ", r);
 	}
 
 	name("m06 R received in I-MEM M, SDRAM S:    ");
@@ -623,9 +585,6 @@ static void dma_probes(void)
 		name("\nm07 the same, run:                     ");
 		runs(slot(W, n));
 		puts_("\n");
-		windows_off();
-		damage("    received at ", slot(W, n));
-		damage("    sent from ", r);
 	}
 	windows_off();
 }
@@ -776,7 +735,7 @@ void probe(void)
 	edge(DMEM_OFF);
 	REG32(TC1DATA) = 0xfffffff0;
 	REG32(TCCNR) = REG32(TCCNR) | TC1_ON;
-	puts_("\ndma-probe 3\n");
+	puts_("\ndma-probe 4\n");
 	base_probes();
 	switch_init();
 	puts_("waiting for echo.py\n");

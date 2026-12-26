@@ -48,13 +48,13 @@ gateway with `probe/`, on 2026-12-26.
   that serves nothing: tried 1 and 4 KiB off for I-MEM, 4 KiB off for D-MEM.
 - Where the two windows overlap, fetches read I-MEM, loads and stores D-MEM, and
   a fill copies the SDRAM behind D-MEM. The board does not hang.
+- DMA reads and writes the SDRAM behind either window, never the on-chip memory:
+  seen with frames that the switch sent from a window and received in one.
 - Turning D-MEM off keeps its content (measured before, with a kernel).
 - `CCTL` bit 6, "I-MEM on" in the SDK, does nothing.
 
-Assumed:
-
-- DMA sees the SDRAM, never the on-chip memories.
-- A fetch through the TLB goes through the I-MEM window, even in an uncached page.
+Assumed: a fetch through the TLB goes through the I-MEM window, even in an uncached
+page.
 
 Not modelled:
 

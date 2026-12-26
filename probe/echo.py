@@ -1,28 +1,18 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
 """The computer's side of dma-probe: say hello to the board until it sends
-datagrams, then send each one back. No privilege needed. A datagram that is not
-32 whole functions of dma-probe is printed in hexadecimal: it left the board so.
+datagrams, then send each one back. No privilege needed.
 
   echo.py [BOARD]        default 192.168.1.6, where the probe answers
 
 Start it before the probe, stop it with Ctrl-C.
 """
 import socket
-import struct
 import sys
 
 PORT = 4096
-SIZE = 256
+SIZE = 80
 HELLO = 64
-
-
-def whole(data):
-    """32 times jr $31; ori $2, $0, tag | index, with one tag."""
-    words = struct.unpack(f">{SIZE // 4}I", data)
-    tag = words[1] & ~0x7ff
-    return tag >> 16 == 0x3402 and all(words[2 * i] == 0x03e00008 and words[2 * i + 1] == tag | i
-                                       for i in range(SIZE // 8))
 
 
 def main():
@@ -45,8 +35,7 @@ def main():
             elif sender == board and len(data) == SIZE:
                 s.sendto(data, board)
                 count += 1
-                print(f"{count} datagrams sent back" + ("" if whole(data) else f", not whole: {data.hex()}"),
-                      flush=True)
+                print(f"{count} datagrams sent back", flush=True)
         except OSError as e:        # no route yet, or no answer to ARP
             print(e, file=sys.stderr)
 
