@@ -459,6 +459,42 @@ static void loads(u32 buf)
 	}
 }
 
+/* Under a line whose frame at buf is not whole: its functions, a letter each,
+ * then index and both words of the wrong ones. */
+static void damage(const char *s, u32 buf)
+{
+	u32 i, v, w, first = 0, bad = 0;
+
+	for (i = 0; i < COUNT; i++) {
+		w = REG32(buf + HEADERS + 8 * i);
+		v = REG32(buf + HEADERS + 8 * i + 4);
+		if (!i)
+			first = v;
+		bad |= w != 0x03e00008 || v != (first & ~0x7ffu) + i || v >> 16 != 0x3402;
+	}
+	if (!bad)
+		return;
+	name(s);
+	hex(buf);
+	for (i = 0; i < COUNT; i++) {
+		v = REG32(buf + HEADERS + 8 * i + 4);
+		letter(v >> 16 == 0x3402 ? v & 0xffff : 0, i);
+	}
+	for (i = 0; i < COUNT; i++) {
+		w = REG32(buf + HEADERS + 8 * i);
+		v = REG32(buf + HEADERS + 8 * i + 4);
+		if (w == 0x03e00008 && v >> 16 == 0x3402 && (v & 0x7ff) == i)
+			continue;
+		name("\n      ");
+		hex(i);
+		put(' ');
+		hex(w);
+		put(' ');
+		hex(v);
+	}
+	puts_("\n");
+}
+
 static void runs(u32 buf)
 {
 	u32 i;
@@ -544,6 +580,8 @@ static int sent(const char *s, u32 tx, void (*prepare)(void))
 	}
 	loads(K1(slot(PLAIN, n)));
 	puts_("\n");
+	damage("    received at ", K1(slot(PLAIN, n)));
+	damage("    sent from ", tx | 0x20000000u);
 	return 1;
 }
 
@@ -570,6 +608,8 @@ static void dma_probes(void)
 		windows_off();
 		loads(slot(W, n));
 		puts_("\n");
+		damage("    received at ", slot(W, n));
+		damage("    sent from ", r);
 	}
 
 	name("m06 R received in I-MEM M, SDRAM S:    ");
@@ -583,6 +623,9 @@ static void dma_probes(void)
 		name("\nm07 the same, run:                     ");
 		runs(slot(W, n));
 		puts_("\n");
+		windows_off();
+		damage("    received at ", slot(W, n));
+		damage("    sent from ", r);
 	}
 	windows_off();
 }
@@ -733,7 +776,7 @@ void probe(void)
 	edge(DMEM_OFF);
 	REG32(TC1DATA) = 0xfffffff0;
 	REG32(TCCNR) = REG32(TCCNR) | TC1_ON;
-	puts_("\ndma-probe 2\n");
+	puts_("\ndma-probe 3\n");
 	base_probes();
 	switch_init();
 	puts_("waiting for echo.py\n");
