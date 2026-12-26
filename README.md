@@ -112,15 +112,15 @@ predict a speed. The scripts that drive them on a kernel are in rtl8196e-linux
 
 ```bash
 export PATH=/path/to/mips-lexra-linux-musl/bin:$PATH
-selftest/build.sh           # out/dmem.elf, out/dcache-pattern.elf
-selftest/test_dmem.py
+selftest/build.sh           # out/{dmem,imem,dcache-pattern}.elf
+selftest/test_windows.py    # D-MEM and I-MEM
 selftest/test_dcache.py
 ```
 
 They need the Lexra toolchain of rtl8196e-linux. Never replace it with a stock
-`mips-linux-gnu-gcc`, which emits instructions the core does not have. CI also
-runs the Ethernet tests of rtl8196e-linux, at the commit in `ci/platform.pin`,
-on the QEMU of each change.
+`mips-linux-gnu-gcc`, which emits instructions the core does not have. On the
+QEMU of each change, CI also runs the Ethernet tests of rtl8196e-linux, at the
+commit in `ci/platform.pin`, and boots a kernel with part of its code in I-MEM.
 
 ## Contributing
 

@@ -1,0 +1,8 @@
+# I-MEM policy of the CI check only (ci/test.sh): a few functions that run at
+# every interrupt and every received frame, so that a kernel which boots and
+# answers a ping has executed from I-MEM. Not a selection for performance.
+arch/mips/realtek/irq-dispatch.o	.text.plat_irq_dispatch
+arch/mips/kernel/irq.o	.text.do_IRQ
+arch/mips/mm/c-lexra.o	.text.rlx_flush_dcache_fast
+arch/mips/mm/c-lexra.o	.text.rlx_dma_cache_inv
+drivers/net/ethernet/rtl8196e-eth/rtl8196e_ring.o	.text.rtl8196e_ring_rx_poll
