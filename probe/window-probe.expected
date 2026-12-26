@@ -1,0 +1,89 @@
+window-probe 3
+PRId, CP0 $6 (Wired?):                 0000cd01 00000004
+CDBR:                                  *
+round 1
+i01 IW base, top read back:            00200000 00203c00
+i02 run, KSEG0 (I-MEM A, SDRAM C):      A A A A A
+i03 run, KSEG1:                         C C C C C
+i04 load, KSEG0:                        C C C C C
+i05 load, KSEG1:                        C C C C C
+i06 run after the window (SDRAM B):     B B B B B
+i07 run after uncached stores of D:     A A A A A
+i08 top cut to 8 KiB while on:          A A A C C
+i09 F filled with a top of 8 KiB:       F F F C C
+i16 the same, top then back to 16 KiB:  F F F A A
+i17 top at 0x8ff:                       A A C C C
+i10 base moved while on, new place:     A A A A A
+i11 base moved while on, old place:     C C C C C
+i12 off (SDRAM C):                      C C C C C
+i13 fill bit held, SDRAM then D:        C C C C C
+i14 fill with E dirty in the D-cache:   E E E E E
+i18 base 00201234 read back:           00201000
+d01 DW base, top read back:            00200000 00201c00
+d02 load, KSEG0 (D-MEM C, SDRAM A):     C C C
+d03 run, KSEG0:                         A A A
+d04 run, KSEG1:                         A A A
+d05 top cut to 4 KiB while on:          C C A
+d09 top at 0x8ff:                       C C A
+d06 base moved while on, new place:     C C C
+d07 base moved while on, old place:     A A A
+d08 off, base back (SDRAM A):           A A A
+d10 base 00201234 read back:           00201000
+c01 memory after a store miss of E:     E E E E E
+c02 memory after a store hit of E:      E E E E E
+c03 the same after a write-back:        E E E E E
+c04 store hit, uncached load, dropped:  E E E E E
+c05 store hit, dropped:                 E E E E E
+t01 load hit:                          *
+t02 load miss, far line:               *
+t03 load miss, next line:              *
+t04 store hit:                         *
+t05 store over 16 KiB, far line:       *
+t06 store over 16 KiB, next line:      *
+t07 load and store, hit:               *
+t08 load miss and store, far line:     *
+t09 load miss and store, next line:    *
+round 2
+i01 IW base, top read back:            00200000 00203c00
+i02 run, KSEG0 (I-MEM A, SDRAM C):      A A A A A
+i03 run, KSEG1:                         C C C C C
+i04 load, KSEG0:                        C C C C C
+i05 load, KSEG1:                        C C C C C
+i06 run after the window (SDRAM B):     B B B B B
+i07 run after uncached stores of D:     A A A A A
+i08 top cut to 8 KiB while on:          A A A C C
+i09 F filled with a top of 8 KiB:       F F F C C
+i16 the same, top then back to 16 KiB:  F F F A A
+i17 top at 0x8ff:                       A A C C C
+i10 base moved while on, new place:     A A A A A
+i11 base moved while on, old place:     C C C C C
+i12 off (SDRAM C):                      C C C C C
+i13 fill bit held, SDRAM then D:        C C C C C
+i14 fill with E dirty in the D-cache:   E E E E E
+i18 base 00201234 read back:           00201000
+d01 DW base, top read back:            00200000 00201c00
+d02 load, KSEG0 (D-MEM C, SDRAM A):     C C C
+d03 run, KSEG0:                         A A A
+d04 run, KSEG1:                         A A A
+d05 top cut to 4 KiB while on:          C C A
+d09 top at 0x8ff:                       C C A
+d06 base moved while on, new place:     C C C
+d07 base moved while on, old place:     A A A
+d08 off, base back (SDRAM A):           A A A
+d10 base 00201234 read back:           00201000
+c01 memory after a store miss of E:     E E E E E
+c02 memory after a store hit of E:      E E E E E
+c03 the same after a write-back:        E E E E E
+c04 store hit, uncached load, dropped:  E E E E E
+c05 store hit, dropped:                 E E E E E
+t01 load hit:                          *
+t02 load miss, far line:               *
+t03 load miss, next line:              *
+t04 store hit:                         *
+t05 store over 16 KiB, far line:       *
+t06 store over 16 KiB, next line:      *
+t07 load and store, hit:               *
+t08 load miss and store, far line:     *
+t09 load miss and store, next line:    *
+i15 off, then CCTL bit 6 (I-MEM A):     C C C C C
+window-probe: end, watchdog reset

@@ -20,10 +20,9 @@
  * Result on UART0, then the program loops:
  *
  *   imem: PASS
- *   imem: FAIL <n>     n = the check that failed (1-9, A-D, see below)
+ *   imem: FAIL <n>     n = the check that failed (1-9, A-F, see below)
  *
- * Checks 4 and 5 state what the model does where the hardware is not known
- * (docs/MODEL.md): a board that fails one of them corrects the model.
+ * A Lidl gateway behaves as every check says (docs/MODEL.md).
  */
 
 #define UART0		0xb8002000
@@ -127,11 +126,11 @@ _start:
 	fill	BLK_W, TAG_C
 	expect_run '3', BLK_W, TAG_A
 
-	/* 4 (model): loads in the window read the SDRAM */
+	/* 4: loads in the window read the SDRAM */
 	expect_load '4', BLK_W, TAG_C
 
-	/* 5 (model): fetches through KSEG1 go through the window */
-	expect_run '5', KSEG1(BLK_W), TAG_A
+	/* 5: fetches through KSEG1 do not go through the window */
+	expect_run '5', KSEG1(BLK_W), TAG_C
 
 	/* 6: code outside the window is not affected */
 	expect_run '6', BLK_V, TAG_B
@@ -169,6 +168,37 @@ _start:
 	li	$25, (BLK_V - 8)
 	jalr	$25
 	li	$9, TAG_B
+	bne	$2, $9, fail
+
+	/*
+	 * E: IW top ends the window, here after 9 KiB. The page of 4 KiB it ends
+	 * in runs I-MEM (B) below that address and SDRAM (E) from it on.
+	 */
+	li	$8, ((BLK_V & 0x0fffc000) + 0x23ff)
+	mtc3	$8, $1
+	nop
+	nop
+	li	$6, 'E'
+	li	$25, (BLK_V + 0x23f8)
+	jalr	$25
+	li	$9, (TAG_B | (0x23f8 / 8))
+	bne	$2, $9, fail
+	li	$25, (BLK_V + 0x2400)
+	jalr	$25
+	li	$9, (TAG_E | (0x2400 / 8))
+	bne	$2, $9, fail
+
+	/* F: a fill copies the window only, the rest of I-MEM keeps B */
+	cctl_edge CCTL_IMEM_FILL
+	set_iw	BLK_V
+	li	$6, 'F'
+	li	$25, (BLK_V + 0x23f8)
+	jalr	$25
+	li	$9, (TAG_E | (0x23f8 / 8))
+	bne	$2, $9, fail
+	li	$25, (BLK_V + 0x2400)
+	jalr	$25
+	li	$9, (TAG_B | (0x2400 / 8))
 	bne	$2, $9, fail
 
 	cctl_edge CCTL_IMEM_OFF

@@ -17,22 +17,30 @@ Loads, stores and DMA keep the RAM behind it. In a page of the window, the
 QEMU TLB entry of a fetch can only execute and the entry of a load or a
 store cannot; each replaces the other.
 
-Known from the kernel's imem.S, itself after the Realtek SDK: the
-registers, the strobes, the copy. Chosen where the hardware is not known:
-loads and stores in the window reach the RAM behind it; an IW base written
-while the window is on moves it at once, with its content; the window is
-16 KiB whatever IW top says (a mismatch is logged under -d guest_errors); a
-fill reads the RAM, not D-MEM, where the two windows overlap; fetches
-through KSEG1 go through the window. CCTL bit 6, which the SDK calls I-MEM
-on, does nothing. The second windows stay unmodelled.
+Measured on a Lidl Silvercrest gateway with a bare-metal probe: loads and
+stores in the window reach the RAM behind it; a fetch through KSEG1 does
+not go through the window; IW top ends it, in steps of 1 KiB, and a fill
+copies no more than the window; the registers keep no bit below 1 KiB; an
+IW base written while the window is on moves it at once, with its content;
+CCTL bit 6, which the SDK calls I-MEM on, does nothing. Where the window
+ends inside a page of 4 KiB, QEMU translates the code of that page one
+instruction at a time.
+
+On the chip a fill misses what is only in the D-cache. This model has no
+cache and cannot show it.
+
+Not known, and chosen here: IW base is rounded down to 16 KiB; a fill
+reads the RAM, not D-MEM, where the two windows overlap; a fetch through
+the TLB goes through the window, even in an uncached page. The second
+windows stay unmodelled.
 ---
- hw/mips/rtl8196e.c                    |   9 ++-
+ hw/mips/rtl8196e.c                    |   9 +-
  target/mips/cpu.h                     |  11 +++
  target/mips/internal.h                |   2 +
- target/mips/tcg/system/lexra_helper.c | 110 +++++++++++++++++++++++++-
- target/mips/tcg/system/tlb_helper.c   |   3 +
+ target/mips/tcg/system/lexra_helper.c | 127 ++++++++++++++++++++++++--
+ target/mips/tcg/system/tlb_helper.c   |   8 +-
  target/mips/tcg/translate.c           |   2 +-
- 6 files changed, 131 insertions(+), 6 deletions(-)
+ 6 files changed, 150 insertions(+), 9 deletions(-)
 
 diff --git a/hw/mips/rtl8196e.c b/hw/mips/rtl8196e.c
 index 3025d74..99c7885 100644
@@ -112,31 +120,33 @@ index b720471..292aa99 100644
  
  #endif /* !CONFIG_USER_ONLY */
 diff --git a/target/mips/internal.h b/target/mips/internal.h
-index d0ac0e5..5e5ad54 100644
+index d0ac0e5..2cdffa3 100644
 --- a/target/mips/internal.h
 +++ b/target/mips/internal.h
 @@ -161,6 +161,8 @@ struct CPUMIPSTLBContext {
  
  void lexra_cpu_reset(CPUMIPSState *env);
  void lexra_mmu_init(CPUMIPSState *env);
-+void lexra_imem_route(CPUMIPSState *env, hwaddr *physical, int *prot,
-+                      MMUAccessType access_type);
++vaddr lexra_imem_route(CPUMIPSState *env, vaddr address, hwaddr *physical,
++                       int *prot, MMUAccessType access_type);
  void lexra_mmu_fault(CPUMIPSState *env, target_ulong address);
  void lexra_do_interrupt(CPUState *cs);
  void sync_c0_status(CPUMIPSState *env, CPUMIPSState *cpu, int tc);
 diff --git a/target/mips/tcg/system/lexra_helper.c b/target/mips/tcg/system/lexra_helper.c
-index 0e58aa0..76e567f 100644
+index 0e58aa0..087f545 100644
 --- a/target/mips/tcg/system/lexra_helper.c
 +++ b/target/mips/tcg/system/lexra_helper.c
-@@ -18,6 +18,7 @@
+@@ -17,7 +17,9 @@
+ #include "internal.h"
  #include "exec/cputlb.h"
  #include "exec/page-protection.h"
++#include "exec/target_page.h"
  #include "exec/helper-proto.h"
 +#include "system/address-spaces.h"
  
  #define LX_ST_CURRENT   0x3
  #define LX_ST_STACK     0x3f
-@@ -29,6 +30,11 @@
+@@ -29,6 +31,11 @@
  #define LX_LO_D         0x400
  #define LX_CCTL_DMEM_ON  0x400      /* CCTL bit 10, on a 0 -> 1 edge */
  #define LX_CCTL_DMEM_OFF 0x800      /* CCTL bit 11, on a 0 -> 1 edge */
@@ -148,7 +158,7 @@ index 0e58aa0..76e567f 100644
  #define LX_CP3_DW_BASE  4
  #define LX_CP3_DW_TOP   5
  #define LX_DMEM_SIZE    0x2000
-@@ -334,6 +340,90 @@ target_ulong helper_lexra_mfc0(CPUMIPSState *env, uint32_t reg, uint32_t sel)
+@@ -334,6 +341,102 @@ target_ulong helper_lexra_mfc0(CPUMIPSState *env, uint32_t reg, uint32_t sel)
      }
  }
  
@@ -159,54 +169,54 @@ index 0e58aa0..76e567f 100644
 + * 5 turns it off, each on a 0 -> 1 edge. The copy is taken once: code written
 + * to the RAM later is not what the CPU runs until the next fill.
 + *
++ * Measured on a Lidl gateway: loads and stores in the window reach the RAM
++ * behind it, never I-MEM; a fetch through KSEG1 does not go through the
++ * window; IW top ends it, in steps of 1 KiB, and a fill copies no more than
++ * the window; an IW base written while it is on moves it at once, with its
++ * content; CCTL bit 6 does nothing.
++ *
 + * The board maps I-MEM at LEXRA_IMEM_PA. In a page of the window, a fetch
 + * fills the QEMU TLB with an entry that can only execute, and a load or a
 + * store with one that cannot execute; each replaces the other.
 + *
-+ * Not known from the hardware, and chosen here: loads and stores in the
-+ * window reach the RAM behind it, never I-MEM; an IW base written while the
-+ * window is on moves it at once, with its content; the window is 16 KiB
-+ * whatever IW top says; a fill reads the RAM, not D-MEM, where the two
-+ * windows overlap; fetches through KSEG1 go through the window.
++ * Not known, and chosen here: IW base is rounded down to 16 KiB; a fill reads
++ * the RAM, not D-MEM, where the two windows overlap; a fetch through the TLB
++ * goes through the window, even in an uncached page.
 + */
 +static uint32_t lexra_iw_base(CPUMIPSState *env)
 +{
 +    return env->lexra.cp3[LX_CP3_IW_BASE] & LX_IW_BASE_MASK;
 +}
 +
-+static void lexra_imem_check(CPUMIPSState *env)
++/* Length of a window of at most max bytes, from its top register. */
++static uint32_t lexra_window_size(uint32_t base, uint32_t top, uint32_t max)
 +{
-+    uint32_t base = lexra_iw_base(env);
-+    uint32_t top = env->lexra.cp3[LX_CP3_IW_TOP] & 0x1fffffff;
++    uint32_t end = (top & 0x1ffffc00) + 0x400;
 +
-+    if (top != base + LEXRA_IMEM_SIZE - 1) {
-+        qemu_log_mask(LOG_GUEST_ERROR, "lexra: I-MEM on with IW base 0x%08x "
-+                      "top 0x%08x: the window is modelled as 16 KiB at base\n",
-+                      env->lexra.cp3[LX_CP3_IW_BASE],
-+                      env->lexra.cp3[LX_CP3_IW_TOP]);
-+    }
++    return end > base ? MIN(end - base, max) : 0;
 +}
 +
 +static void lexra_imem_fill(CPUMIPSState *env)
 +{
 +    CPUState *cs = env_cpu(env);
 +    g_autofree uint8_t *buf = NULL;
++    uint32_t base = lexra_iw_base(env);
++    uint32_t size = lexra_window_size(base, env->lexra.cp3[LX_CP3_IW_TOP],
++                                      LEXRA_IMEM_SIZE);
 +
 +    if (!env->lexra_has_imem) {
 +        return;
 +    }
-+    lexra_imem_check(env);
 +    buf = g_malloc(LEXRA_IMEM_SIZE);
 +
 +    BQL_LOCK_GUARD();
 +    /* the write drops the translations of the previous content */
-+    if (address_space_read(&address_space_memory, lexra_iw_base(env),
-+                           MEMTXATTRS_UNSPECIFIED, buf,
-+                           LEXRA_IMEM_SIZE) != MEMTX_OK ||
++    if (address_space_read(&address_space_memory, base, MEMTXATTRS_UNSPECIFIED,
++                           buf, size) != MEMTX_OK ||
 +        address_space_write(cs->as, LEXRA_IMEM_PA, MEMTXATTRS_UNSPECIFIED,
-+                            buf, LEXRA_IMEM_SIZE) != MEMTX_OK) {
++                            buf, size) != MEMTX_OK) {
 +        qemu_log_mask(LOG_GUEST_ERROR, "lexra: I-MEM fill from 0x%08x failed\n",
-+                      lexra_iw_base(env));
++                      base);
 +    }
 +    env->lexra.imem_on = true;
 +    tlb_flush(cs);
@@ -220,26 +230,38 @@ index 0e58aa0..76e567f 100644
 +    }
 +}
 +
-+void lexra_imem_route(CPUMIPSState *env, hwaddr *physical, int *prot,
-+                      MMUAccessType access_type)
++/*
++ * Returns the size the QEMU TLB entry is good for: less than a page where the
++ * window ends inside it, so that every fetch there comes back here.
++ */
++vaddr lexra_imem_route(CPUMIPSState *env, vaddr address, hwaddr *physical,
++                       int *prot, MMUAccessType access_type)
 +{
-+    hwaddr offset = *physical - lexra_iw_base(env);
++    uint32_t base = lexra_iw_base(env);
++    uint32_t size = lexra_window_size(base, env->lexra.cp3[LX_CP3_IW_TOP],
++                                      LEXRA_IMEM_SIZE);
++    hwaddr offset = *physical - base;
++    bool kseg1 = ((uint32_t)address >> 29) == 5;
 +
-+    if (offset >= LEXRA_IMEM_SIZE) {
-+        return;
++    /* pages of the window, the one it ends in included */
++    if (kseg1 || offset >= ROUND_UP(size, TARGET_PAGE_SIZE)) {
++        return TARGET_PAGE_SIZE;
 +    }
-+    if (access_type == MMU_INST_FETCH) {
-+        *physical = LEXRA_IMEM_PA + offset;
-+        *prot = PAGE_EXEC;
-+    } else {
++    if (access_type != MMU_INST_FETCH) {
 +        *prot &= ~PAGE_EXEC;
++        return TARGET_PAGE_SIZE;
 +    }
++    *prot = PAGE_EXEC;
++    if (offset < size) {
++        *physical = LEXRA_IMEM_PA + offset;
++    }
++    return (offset | ~TARGET_PAGE_MASK) < size ? TARGET_PAGE_SIZE : 0x400;
 +}
 +
  void helper_lexra_mtc0(CPUMIPSState *env, target_ulong arg, uint32_t reg,
                         uint32_t sel)
  {
-@@ -373,8 +463,8 @@ void helper_lexra_mtc0(CPUMIPSState *env, target_ulong arg, uint32_t reg,
+@@ -373,8 +476,8 @@ void helper_lexra_mtc0(CPUMIPSState *env, target_ulong arg, uint32_t reg,
          break;
      case 20:
          /*
@@ -250,7 +272,7 @@ index 0e58aa0..76e567f 100644
           */
          if (!(sel & 1)) {
              uint32_t rise = v & ~env->lexra.cctl[0];
-@@ -387,6 +477,11 @@ void helper_lexra_mtc0(CPUMIPSState *env, target_ulong arg, uint32_t reg,
+@@ -387,6 +490,11 @@ void helper_lexra_mtc0(CPUMIPSState *env, target_ulong arg, uint32_t reg,
              if (rise & (LX_CCTL_DMEM_ON | LX_CCTL_DMEM_OFF)) {
                  lexra_dmem_sync(env);
              }
@@ -262,7 +284,25 @@ index 0e58aa0..76e567f 100644
          }
          env->lexra.cctl[sel & 1] = v;
          break;
-@@ -484,6 +579,13 @@ void helper_lexra_mtc3(CPUMIPSState *env, target_ulong arg, uint32_t reg)
+@@ -458,7 +566,7 @@ void lexra_dmem_sync(CPUMIPSState *env)
+     if (!mr) {
+         return;
+     }
+-    if (env->lexra.dmem_on && top != base + LX_DMEM_SIZE - 1) {
++    if (env->lexra.dmem_on && (top | 0x3ff) != base + LX_DMEM_SIZE - 1) {
+         qemu_log_mask(LOG_GUEST_ERROR, "lexra: D-MEM on with DW base 0x%08x "
+                       "top 0x%08x: the window is modelled as 8 KiB at base\n",
+                       env->lexra.cp3[LX_CP3_DW_BASE],
+@@ -477,13 +585,20 @@ void lexra_dmem_sync(CPUMIPSState *env)
+ void helper_lexra_mtc3(CPUMIPSState *env, target_ulong arg, uint32_t reg)
+ {
+     reg &= 7;
+-    env->lexra.cp3[reg] = arg;
++    /* the registers hold no bit below 1 KiB (measured) */
++    env->lexra.cp3[reg] = arg & ~0x3ff;
+     if (reg == LX_CP3_DW_BASE || reg == LX_CP3_DW_TOP) {
+         if (env->lexra.dmem_on) {
+             lexra_dmem_sync(env);
          }
          return;
      }
@@ -270,7 +310,6 @@ index 0e58aa0..76e567f 100644
 -                  "windows are not modelled)\n", reg, (uint32_t)arg);
 +    if (reg == LX_CP3_IW_BASE || reg == LX_CP3_IW_TOP) {
 +        if (env->lexra.imem_on) {
-+            lexra_imem_check(env);
 +            tlb_flush(env_cpu(env));
 +        }
 +        return;
@@ -279,19 +318,26 @@ index 0e58aa0..76e567f 100644
 +                  "are not modelled)\n", reg, (uint32_t)arg);
  }
 diff --git a/target/mips/tcg/system/tlb_helper.c b/target/mips/tcg/system/tlb_helper.c
-index a4da338..c687105 100644
+index a4da338..ba7a5ee 100644
 --- a/target/mips/tcg/system/tlb_helper.c
 +++ b/target/mips/tcg/system/tlb_helper.c
-@@ -937,6 +937,9 @@ bool mips_cpu_tlb_fill(CPUState *cs, vaddr address, int size,
+@@ -937,9 +937,15 @@ bool mips_cpu_tlb_fill(CPUState *cs, vaddr address, int size,
          break;
      }
      if (ret == TLBRET_MATCH) {
++        vaddr page_size = TARGET_PAGE_SIZE;
++
 +        if (env->lexra.imem_on) {
-+            lexra_imem_route(env, &physical, &prot, access_type);
++            page_size = lexra_imem_route(env, address, &physical, &prot,
++                                         access_type);
 +        }
          tlb_set_page(cs, address & TARGET_PAGE_MASK,
                       physical & TARGET_PAGE_MASK, prot,
-                      mmu_idx, TARGET_PAGE_SIZE);
+-                     mmu_idx, TARGET_PAGE_SIZE);
++                     mmu_idx, page_size);
+         return true;
+     }
+ #if !defined(TARGET_MIPS64)
 diff --git a/target/mips/tcg/translate.c b/target/mips/tcg/translate.c
 index a463fa1..b6737dd 100644
 --- a/target/mips/tcg/translate.c

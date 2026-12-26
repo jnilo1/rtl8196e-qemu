@@ -12,6 +12,7 @@ What is here:
 | `patches-wire/` | optional: Ethernet links of finite rate and a peer in the guest's time, for throughput estimates |
 | `plugins/` | TCG plugins: instruction cache, data cache, cost model; offline replay of an instruction trace |
 | `selftest/` | bare-metal programs that check the model, no kernel needed |
+| `probe/` | a program to run on a board, from RAM: what I-MEM and D-MEM do there, compared with the model |
 | `docs/MODEL.md` | what is modelled, what is faked, what was measured on a board |
 
 It contains no vendor firmware: no bootloader, no flash dump. Never attach one

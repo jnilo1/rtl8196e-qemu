@@ -16,50 +16,56 @@ Each statement about the hardware carries its source: **measured** on a board,
 | `lwl`, `lwr`, `swl`, `swr`, `movn`, `movz`, `mad` | run | measured |
 | MIPS32 instructions the core lacks | Reserved Instruction | measured or documented |
 | Load delay slot | **not modelled**: the next instruction sees the new value, where the board gives the old one | measured |
-| Caches | none in QEMU: memory is always coherent | |
-| D-MEM | 8 KiB of data RAM over the CP3 data window, for the CPU only | see below |
-| I-MEM | 16 KiB of instruction RAM over the CP3 instruction window, for instruction fetches only | see below |
+| Caches | none in QEMU: memory is always coherent. On the chip, an uncached load of a line that is dirty in the D-cache gets the new value, and the line is written back | measured |
+| D-MEM | 8 KiB of data RAM over the CP3 data window, for the CPU's loads and stores only | measured, see below |
+| I-MEM | 16 KiB of instruction RAM over the CP3 instruction window, for instruction fetches only | measured, see below |
 
-### D-MEM
+### I-MEM and D-MEM
 
-Where the hardware is not known: a new window base takes effect at once
-while the window is on, the window is 8 KiB whatever its top register says,
-instruction fetches in it read D-MEM, and it applies to KSEG1.
+Two on-chip memories, each laid over a window of physical addresses that CP3
+registers place. Unless said otherwise, what follows was measured on a Lidl
+gateway with `probe/`, on 2026-12-26.
 
-### I-MEM
+| | I-MEM | D-MEM |
+|---|---|---|
+| Size | 16 KiB | 8 KiB |
+| Base, top | `$0`, `$1` | `$4`, `$5` |
+| On, off (`CCTL`, 0 to 1 edge) | bits 4, 5 | bits 10, 11 |
+| Content | bit 4 copies the SDRAM under the window | what the CPU stores there |
+| Serves | instruction fetches | loads and stores |
+| Through KSEG1 | no: such a fetch reads the SDRAM | yes |
 
-What it does, taken from the kernel's boot code, itself after the Realtek SDK.
-None of it was measured on a board:
+- A fetch in the D-MEM window reads the SDRAM behind it; a load or a store in
+  the I-MEM window reaches the SDRAM behind it.
+- The I-MEM copy is taken once: code written to the SDRAM later does not run until
+  the next fill. A kernel that patches a function of the window at run time
+  keeps running the old one.
+- The top register ends the window, and a fill copies no more than the window.
+  The registers keep no bit below 1 KiB, so a window ends on a multiple of 1 KiB.
+- A new base takes effect at once while the window is on. The on-chip content
+  stays and follows it.
+- Turning D-MEM off keeps its content (measured before, with a kernel).
+- `CCTL` bit 6, "I-MEM on" in the SDK, does nothing.
 
-- CP3 `$0` and `$1` place a window of 16 KiB, by physical address.
-- `CCTL` bit 4 (fill), on a 0 to 1 edge, copies the SDRAM under the window into
-  I-MEM and turns the window on. Bit 5, likewise, turns it off.
-- From then on the code of the window runs from I-MEM. The copy is taken once:
-  code written to the SDRAM later does not run until the next fill. A kernel
-  that patches a function of the window at run time therefore keeps running the
-  old one, as on the chip.
+Assumed:
 
-Assumed, because no source says it:
-
-- Loads and stores in the window reach the SDRAM behind it, never I-MEM, and so
-  does DMA. A debugger attached to QEMU reads the SDRAM too.
-- Fetches through KSEG1 go through the window.
-- A new window base takes effect at once while the window is on, and the content
-  stays. The window is 16 KiB whatever its top register says; a mismatch is
-  logged under `-d guest_errors`.
-- Where the two windows overlap, instruction fetches read I-MEM and a fill reads
-  the SDRAM. On a board, a kernel that overlapped them hung: keep them apart.
+- DMA sees the SDRAM, never the on-chip memories.
+- A base is rounded down to the size of the memory. The register also keeps the bits
+  from 1 KiB up; what they do was not tried.
+- Where the two windows overlap, fetches read I-MEM and a fill reads the SDRAM. On
+  a board, a kernel that overlapped them hung: keep them apart.
+- A fetch through the TLB goes through the I-MEM window, even in an uncached page.
 
 Not modelled:
 
+- **A fill without a cache write-back.** On the chip, a fill misses what is only
+  in the D-cache (measured). QEMU has no cache, so a fill sees every store, and a
+  boot code that forgets the write-back works here and not there.
 - **The speed.** I-MEM is fetched without wait states on the chip. Here it costs
   what SDRAM costs; only the plugins count it apart, from the addresses given to
   them (`imem_lo=`, `imem_hi=`, `imem=`).
-- **A fill without a cache write-back.** QEMU has no cache, so a fill sees every
-  store. On the chip, code still in the D-cache would be missing from the copy.
-- `CCTL` bit 6, "I-MEM on" in the SDK, and the second windows (`$2`, `$3`, `$6`,
-  `$7`), which this chip is said not to have. Writes to the latter are logged
-  under `-d unimp`.
+- The second windows (`$2`, `$3`, `$6`, `$7`), which this chip is said not to
+  have. Writes to them are logged under `-d unimp`.
 
 ## SoC
 
