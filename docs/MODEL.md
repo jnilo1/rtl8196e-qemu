@@ -75,6 +75,7 @@ Not modelled:
 | UART0 | 16550 on `-serial` |
 | Interrupt controller, timers | modelled |
 | Watchdog | modelled; expiry resets the machine, RAM and flash survive |
+| Chip id, revision, straps | `0x8196e001`, 2, `0x00100218`: a Lidl gateway at 400 MHz (measured). Bit 23 of the straps is clear after the power-on and set after every later reset (measured). `strap=` gives others: `0x00104218` was read at 380 MHz |
 | GPIO | register file, inputs from `gpio-in` |
 | UART1 | **absent**: nothing answers for the Zigbee chip of a gateway |
 | PCIe, Wi-Fi | **absent**: reads as 0 |

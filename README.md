@@ -83,6 +83,7 @@ parameters from it.
 | `flash=FILE` | none | SPI NOR image, 4, 8 or 16 MiB, written in place. Required without `-kernel` |
 | `jedec=ID` | `0x1c3016` | JEDEC ID of the flash chip (default EN25Q32A, 4 MiB; the Lidl gateway study uses `0xc84018`, 16 MiB) |
 | `lanport=N` | `4` | switch port the `-nic` cable is in |
+| `strap=VALUE` | `0x00100218` | strap pins at power-on, `0x18000008`. `0x00104218` is a board that starts at 380 MHz; the cost model does not follow it, give `cost.so` `insn=2630` too |
 | `pN=ID` | none | `-netdev ID` is another cable, in port N (0 to 4) |
 | `gpio-in=MASK` | `0xffffffff` | input levels of GPIO ports A to D. `(qemu) qom-set /machine gpio-in ...` changes them at run time |
 | `gpio-trace=FILE` | none | logs GPIO and pin mux register changes |
@@ -116,6 +117,7 @@ export PATH=/path/to/mips-lexra-linux-musl/bin:$PATH
 selftest/build.sh           # out/{dmem,imem,dcache-pattern}.elf
 selftest/test_windows.py    # D-MEM and I-MEM
 selftest/test_dcache.py
+selftest/test_strap.py      # chip id and straps; no toolchain needed
 ```
 
 They need the Lexra toolchain of rtl8196e-linux. Never replace it with a stock

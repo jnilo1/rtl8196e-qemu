@@ -17,6 +17,7 @@ probe/build.sh
 export QEMU=$root/qemu-src/build/qemu-system-mips
 selftest/test_windows.py
 selftest/test_dcache.py
+selftest/test_strap.py
 probe/test_probe.py
 probe/test_probe.py dma-probe
 probe/test_probe.py core-probe

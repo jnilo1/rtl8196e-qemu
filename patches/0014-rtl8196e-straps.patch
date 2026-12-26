@@ -1,0 +1,148 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:24:17 +0000
+Subject: [PATCH] hw/mips/rtl8196e: chip id and straps of a board, reboot flag,
+ strap=
+
+The first registers of the system controller held placeholders. They now
+read as on a Lidl Silvercrest gateway: chip id 0x8196e001, revision 2 and
+straps 0x00100218 after a power-on. Bit 23 of the straps is set by every
+later reset, watchdog included, as on the board.
+
+strap= gives other pins. 0x00104218 is what the same board reads when it
+runs at 380 MHz; the CPU clock follows. No emulated speed depends on it.
+---
+ hw/mips/rtl8196e.c | 54 ++++++++++++++++++++++++++++++++++++++++------
+ 1 file changed, 47 insertions(+), 7 deletions(-)
+
+diff --git a/hw/mips/rtl8196e.c b/hw/mips/rtl8196e.c
+index 6b149fa..f467cd1 100644
+--- a/hw/mips/rtl8196e.c
++++ b/hw/mips/rtl8196e.c
+@@ -3,7 +3,8 @@
+  * image from the reset vector through the stock bootloader, or a kernel ELF
+  * directly.
+  *
+- *   -M rtl8196e,flash=FILE[,jedec=0x1c3016][,lanport=4][,p0=NETDEV]..[,p4=NETDEV]
++ *   -M rtl8196e,flash=FILE[,jedec=0x1c3016][,lanport=4][,strap=0x100218]
++ *       [,p0=NETDEV]..[,p4=NETDEV]
+  *   -M rtl8196e[,flash=FILE] -kernel vmlinux
+  *       [-dtb DTB [-append ARGS] [-initrd FILE]]
+  *
+@@ -24,6 +25,7 @@
+ #include "qemu/osdep.h"
+ #include "qemu/units.h"
+ #include "qemu/log.h"
++#include "qemu/cutils.h"
+ #include "qemu/timer.h"
+ #include "qemu/error-report.h"
+ #include "qapi/error.h"
+@@ -596,6 +598,7 @@ typedef struct {
+     unsigned n;
+     void (*on_write)(void *s, hwaddr addr, uint32_t old, uint32_t val);
+     uint32_t (*on_read)(void *s, hwaddr addr, uint32_t val);
++    void (*on_reset)(void *s);
+ } RtlRegs;
+ 
+ static uint64_t regs_read(void *opaque, hwaddr addr, unsigned size)
+@@ -648,6 +651,9 @@ static void regs_reset(void *opaque)
+     if (s->init) {
+         memcpy(s->regs, s->init, s->n * 4);
+     }
++    if (s->on_reset) {
++        s->on_reset(s);
++    }
+ }
+ 
+ static RtlRegs *regs_new(const char *name, hwaddr base, unsigned bytes,
+@@ -666,12 +672,30 @@ static RtlRegs *regs_new(const char *name, hwaddr base, unsigned bytes,
+     return s;
+ }
+ 
+-/* System controller defaults seen by the stock bootloader */
++/* System controller, as read on a Lidl gateway; sysc_reset() sets the straps */
+ static uint32_t sysc_init[0x1000 / 4] = {
+-    [0x00 / 4] = 0x8196e000,   /* chip id, checked by stage 1 */
+-    [0x08 / 4] = 0x00000400,   /* HW strap: bits 12:10 DRAM clock index */
++    [0x00 / 4] = 0x8196e001,   /* chip id */
++    [0x04 / 4] = 0x00000002,   /* revision */
+ };
+ 
++/*
++ * Straps, 0x18000008, as at power-on: SPI boot, DDR1, 400 MHz. Bits 16:13 are the
++ * CPU clock: 0 is 400 MHz, 2 was read on a board that ran at 380 MHz.
++ */
++#define STRAP_CPU_CLK(v)    extract32(v, 13, 4)
++#define STRAP_REBOOTED      (1u << 23)
++static uint32_t rtl_strap = 0x00100218;
++
++/* Bit 23: clear after a power-on, the first reset here, set after the others */
++static void sysc_reset(void *opaque)
++{
++    RtlRegs *s = opaque;
++    static bool rebooted;
++
++    s->regs[0x08 / 4] = rtl_strap | (rebooted ? STRAP_REBOOTED : 0);
++    rebooted = true;
++}
++
+ /* GPIO: inputs idle high (buttons not pressed, active low) */
+ static uint32_t gpio_init[0x100 / 4] = {
+     [0x0c / 4] = 0xffffffff,
+@@ -820,7 +844,7 @@ static void rtl8196e_init(MachineState *machine)
+     RtlSpi *spi = g_new0(RtlSpi, 1);
+     RtlUart *uart = g_new0(RtlUart, 1);
+     DeviceState *dev;
+-    RtlRegs *gpio;
++    RtlRegs *gpio, *sysc;
+     int i;
+ 
+     if (!rtl_flash_path && !machine->kernel_filename) {
+@@ -829,7 +853,7 @@ static void rtl8196e_init(MachineState *machine)
+     }
+ 
+     cpuclk = clock_new(OBJECT(machine), "cpu-refclk");
+-    clock_set_hz(cpuclk, 400000000);
++    clock_set_hz(cpuclk, STRAP_CPU_CLK(rtl_strap) == 2 ? 380000000 : 400000000);
+ 
+     /*
+      * The CPU's memory is the system memory with D-MEM laid over it where the
+@@ -932,7 +956,9 @@ static void rtl8196e_init(MachineState *machine)
+     memory_region_init_io(&spi->ctrl, NULL, &spi_ops, spi, "spi", 0x20);
+     memory_region_add_subregion(sys, 0x18001200, &spi->ctrl);
+ 
+-    regs_new("sysc", 0x18000000, 0x1000, sysc_init)->on_write = sysc_write;
++    sysc = regs_new("sysc", 0x18000000, 0x1000, sysc_init);
++    sysc->on_write = sysc_write;
++    sysc->on_reset = sysc_reset;
+     regs_new("memc", 0x18001000, 0x200, NULL);
+     gpio = regs_new("gpio", 0x18003500, 0x100, gpio_init);
+     gpio->on_read = gpio_read;
+@@ -976,6 +1002,18 @@ static void rtl_set_lanport(Object *obj, const char *v, Error **errp)
+     rtl_lanport = strtoul(v, NULL, 0) % 5;
+ }
+ 
++static char *rtl_get_strap(Object *obj, Error **errp)
++{
++    return g_strdup_printf("0x%08x", rtl_strap);
++}
++
++static void rtl_set_strap(Object *obj, const char *v, Error **errp)
++{
++    if (qemu_strtoui(v, NULL, 0, &rtl_strap) < 0) {
++        error_setg(errp, "rtl8196e: strap=%s is not a 32-bit number", v);
++    }
++}
++
+ static char *rtl_get_gpio_in(Object *obj, Error **errp)
+ {
+     return g_strdup_printf("0x%08x", rtl_gpio_in);
+@@ -1037,6 +1075,8 @@ static void rtl8196e_machine_init(MachineClass *mc)
+     object_class_property_add_str(OBJECT_CLASS(mc), "p2", rtl_get_p2, rtl_set_p2);
+     object_class_property_add_str(OBJECT_CLASS(mc), "p3", rtl_get_p3, rtl_set_p3);
+     object_class_property_add_str(OBJECT_CLASS(mc), "p4", rtl_get_p4, rtl_set_p4);
++    object_class_property_add_str(OBJECT_CLASS(mc), "strap", rtl_get_strap,
++                                  rtl_set_strap);
+     object_class_property_add_str(OBJECT_CLASS(mc), "gpio-in",
+                                   rtl_get_gpio_in, rtl_set_gpio_in);
+     object_class_property_add_str(OBJECT_CLASS(mc), "gpio-trace",
