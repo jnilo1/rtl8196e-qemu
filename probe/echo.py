@@ -3,7 +3,7 @@
 """The computer's side of dma-probe: say hello to the board until it sends
 datagrams, then send each one back. No privilege needed.
 
-  echo.py [BOARD]        default 192.168.1.6, the bootloader of a Lidl gateway
+  echo.py [BOARD]        default 192.168.1.6, where the probe answers
 
 Start it before the probe, stop it with Ctrl-C.
 """

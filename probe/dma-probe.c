@@ -13,9 +13,10 @@
  * memory, R a frame echoed by the computer. The echo of a frame sent from a
  * window says what the DMA read; R in a window says what it wrote.
  *
- * The bootloader left the switch, its VLAN and the PHYs ready: only the rings
- * are replaced. Descriptors and ordinary buffers are uncached, away from the
- * windows.
+ * The J command of a gateway's bootloader resets the switch and turns its PHYs
+ * off, so the probe sets it up again, as rtl8196e-eth does. It answers at the
+ * address of that bootloader, 192.168.1.6. Descriptors and ordinary buffers are
+ * uncached, away from the windows.
  *
  * The overlap comes last, because a kernel that overlapped the windows hung.
  * Each line is printed before its step, and the watchdog ends a hang. A digit
@@ -33,6 +34,40 @@
 #define SIRR		0xbb804204u
 #define ICR_RUN		0xc4010000u	/* TXCMD, RXCMD, 2 KiB mbufs, no CRC */
 #define TXFD		0x00800000u
+
+#define CLOCKS		0xb8000010u	/* bit 11: the switch runs, 27: may change */
+#define TABLES		0xbb000000u	/* type << 16, entry << 5 */
+#define PCRP(port)	(0xbb804104u + 4 * (port))
+#define PSRP(port)	(0xbb804128u + 4 * (port))
+#define MDCIOCR		0xbb804004u
+#define MDCIOSR		0xbb804008u
+#define CSCR		0xbb804048u
+#define MEMCR		0xbb804234u
+#define TEACR		0xbb804400u
+#define MSCR		0xbb804410u
+#define SWTCR0		0xbb804418u
+#define PLITIMR		0xbb804420u
+#define FFCR		0xbb804428u
+#define QNUMCR		0xbb804754u
+#define VCR0		0xbb804a00u
+#define PVCR(port)	(0xbb804a08u + 4 * ((port) / 2))
+#define TBL_CTRL	0xbb804d00u
+#define TBL_ADDR	0xbb804d08u
+#define TBL_DATA	0xbb804d20u
+#define TLU_START	0x00040000u
+#define TLU_READY	0x00080000u
+#define T_L2		0u
+#define T_NETIF		4u
+#define T_VLAN		6u
+#define PORTS		0x1fu		/* the five jacks */
+#define CPU_PORT	0x20u
+#define VID		1u
+
+/* MAC and address of the bootloader: the computer may still have them */
+#define MAC_HIGH	0x56c0u
+#define MAC_LOW		0xa80106e8u
+#define IP		0xc0a80106u
+
 #define OWN		1u		/* the switch holds the entry */
 #define WRAP		2u
 
@@ -52,7 +87,7 @@
 #define REG16(a)	(*(volatile unsigned short *)(a))
 #define REG8(a)		(*(volatile unsigned char *)(a))
 
-/* Who and where the computer is, after hello(). At a fixed place: the linker
+/* Who and where both ends are, after hello(). At a fixed place: the linker
  * script has no .bss. */
 struct net {
 	unsigned char mac[6], host_mac[6];
@@ -85,6 +120,97 @@ static void pause(u32 ms)
 
 	while (within(start, ms))
 		;
+}
+
+/* Until the bits of mask read as want; a table engine that never answers shows
+ * as no m lines. */
+static void until(u32 reg, u32 mask, u32 want)
+{
+	u32 start = now();
+
+	while ((REG32(reg) & mask) != want && within(start, 20))
+		;
+}
+
+static void table(u32 type, u32 entry, u32 w0, u32 w1, u32 w2, u32 w3)
+{
+	u32 swtcr = REG32(SWTCR0), i;
+
+	until(TBL_CTRL, 1, 0);
+	REG32(SWTCR0) = swtcr | TLU_START;
+	until(SWTCR0, TLU_READY, TLU_READY);
+	REG32(TBL_DATA) = w0;
+	REG32(TBL_DATA + 4) = w1;
+	REG32(TBL_DATA + 8) = w2;
+	REG32(TBL_DATA + 12) = w3;
+	for (i = 16; i < 32; i += 4)
+		REG32(TBL_DATA + i) = 0;
+	REG32(TBL_ADDR) = TABLES + (type << 16) + (entry << 5);
+	REG32(TBL_CTRL) = 9;
+	until(TBL_CTRL, 1, 0);
+	REG32(SWTCR0) = swtcr & ~(TLU_START | TLU_READY);
+}
+
+/* A static L2 entry to the CPU and to the ports. */
+static void l2(u32 high, u32 low, u32 ports)
+{
+	u32 row = high >> 8 ^ high ^ low >> 24 ^ low >> 16 ^ low >> 8 ^ low;
+
+	table(T_L2, (row & 0xff) << 2, high << 24 | low >> 8,
+	      0x025e0000 | ports << 8 | high >> 8, 0, 0);
+	/* the last MAC byte is in the row */
+}
+
+/* What rtl8196e_hw_init() and rtl8196e_hw_reprogram() do, for one VLAN of all
+ * ports. */
+static void switch_init(void)
+{
+	u32 i;
+
+	REG32(CPUICR) = 0;
+	REG32(CLOCKS) |= 1u << 27;
+	REG32(CLOCKS) &= ~(1u << 11);
+	pause(300);
+	REG32(CLOCKS) |= 1u << 11;
+	REG32(CLOCKS) &= ~(1u << 27);
+	pause(50);
+	REG32(MEMCR) = 0;
+	REG32(MEMCR) = 0x7f;
+	REG32(SIRR) = 4;				/* full reset */
+	pause(300);
+	for (i = 0; i < 3; i++)
+		REG32(CPUICR + 0x30 + 4 * i) = 0;	/* every queue to ring 0 */
+	for (i = 0; i < 1024; i++)
+		table(T_L2, i, 0, 0, 0, 0);
+	for (i = 0; i < 5; i++) {
+		REG32(PCRP(i)) |= 9;			/* PHY interface, MAC reset */
+		pause(1);
+		REG32(PCRP(i)) &= ~8u;
+		/* PHY i, register 0: negotiate again */
+		REG32(MDCIOCR) = 1u << 31 | i << 24 | 0x3300;
+		until(MDCIOSR, 1u << 31, 0);
+	}
+	for (i = 1; i < 16; i++)
+		table(T_VLAN, i, 0, 0, 0, 0);
+	table(T_VLAN, 0, VID << 20 | PORTS << 9 | PORTS | CPU_PORT, 0, 0, 0);
+	for (i = 0; i < 6; i += 2)
+		REG32(PVCR(i)) = VID << 16 | VID;
+	for (i = 1; i < 8; i++)
+		table(T_NETIF, i, 0, 0, 0, 0);
+	table(T_NETIF, 0, MAC_LOW << 13 | VID << 1 | 1, MAC_HIGH << 13 | MAC_LOW >> 19,
+	      (1500u & 7) << 29, 1500 >> 3);
+	REG32(PLITIMR) &= ~0x3ffffu;
+	REG32(MSCR) = (REG32(MSCR) & ~6u) | 1;		/* L2 only */
+	REG32(TEACR) &= ~3u;
+	REG32(SWTCR0) = (REG32(SWTCR0) & ~0x30000u) | 0x4000 | 0x1ff << 5;
+	REG32(VCR0) &= ~0x1ffu;
+	REG32(FFCR) |= 0xb;				/* what it does not know, to the CPU */
+	REG32(CSCR) &= ~7u;
+	REG32(QNUMCR) = (REG32(QNUMCR) & ~0x1fffffu) | 0x49249;
+	for (i = 0; i < 6; i++)
+		REG32(PCRP(i)) |= 0x30;			/* forwarding */
+	l2(MAC_HIGH, MAC_LOW, 0);
+	l2(0xffff, 0xffffffff, PORTS | CPU_PORT);
 }
 
 /* The payload of the frame at buf, 32 functions tagged c. */
@@ -203,17 +329,18 @@ static void stop(void)
 	pause(1);
 }
 
-/* The slot that took a frame of len bytes, -1 after ms without any. The length
- * is read from the packet header, never from a window. */
+/* The slot that took a frame of len bytes, with or without its CRC, -1 after ms
+ * without any. The length is read from the packet header, never from a window. */
 static int wait_slot(u32 len, u32 ms)
 {
-	u32 start = now(), i;
+	u32 start = now(), i, got;
 
 	do {
 		for (i = 0; i < SLOTS; i++) {
 			if (REG32(RX_RING + 4 * i) & OWN)
 				break;
-			if (REG16(DESC + 0x100 + 0x40 * i + 4) == len)
+			got = REG16(DESC + 0x100 + 0x40 * i + 4);
+			if (got == len || got == len + 4)
 				return i;
 		}
 	} while (within(start, ms) && i < SLOTS);
@@ -263,33 +390,52 @@ static int hello(void)
 	u32 tries, i, in, ph;
 	int n;
 
+	net->mac[0] = MAC_HIGH >> 8;
+	net->mac[1] = MAC_HIGH & 0xff;
+	for (i = 0; i < 4; i++)
+		net->mac[2 + i] = MAC_LOW >> (24 - 8 * i);
+	net->ip = IP;
+	net->host_port = PORTS;		/* for ARP, before a frame says which */
+	net->host_vlan = VID;
 	for (tries = 0; tries < 300; tries++) {
-		kick();
 		restart(0, PLAIN);
 		n = wait_slot(HELLO, 200);
 		stop();
-		if (n < 0)
+		if (n < 0) {
+			arp();
 			continue;
+		}
 		in = K1(slot(PLAIN, n));
 		ph = DESC + 0x100 + 0x40 * n;
 		if (REG16(in + 12) != 0x0800 || REG16(in + 36) != PORT)
 			continue;
-		for (i = 0; i < 6; i++) {
-			net->mac[i] = REG8(in + i);
+		for (i = 0; i < 6; i++)
 			net->host_mac[i] = REG8(in + 6 + i);
-		}
-		if (net->mac[0] & 1) {
-			net->mac[0] = 2;
-			net->mac[1] = net->mac[2] = net->mac[3] = net->mac[4] = 0;
-			net->mac[5] = 6;
-		}
 		net->host_ip = get32(in + 26);
-		net->ip = get32(in + 30);
 		net->host_port = 1 << (REG8(ph + 15) & 7);
 		net->host_vlan = REG16(ph + 16) & 0xfff;
 		return 1;
 	}
 	return 0;
+}
+
+/* Without an answer: the state of the ports and of the last rings */
+static void trouble(void)
+{
+	u32 i;
+
+	puts_("nobody: no m lines. Ports, status, slots, lengths:");
+	for (i = 0; i < 5; i++) {
+		put(' ');
+		hex(REG32(PSRP(i)));
+	}
+	put(' ');
+	hex(REG32(CPUIISR));
+	for (i = 0; i < 2 * SLOTS; i++) {
+		put(' ');
+		hex(i < SLOTS ? REG32(RX_RING + 4 * i) : REG16(DESC + 0x104 + 0x40 * (i - SLOTS)));
+	}
+	puts_("\n");
 }
 
 static void letter(u32 v, u32 index)
@@ -587,8 +733,9 @@ void probe(void)
 	edge(DMEM_OFF);
 	REG32(TC1DATA) = 0xfffffff0;
 	REG32(TCCNR) = REG32(TCCNR) | TC1_ON;
-	puts_("\ndma-probe 1\n");
+	puts_("\ndma-probe 2\n");
 	base_probes();
+	switch_init();
 	puts_("waiting for echo.py\n");
 	if (hello()) {
 		puts_("found ");
@@ -600,7 +747,7 @@ void probe(void)
 		puts_("\n");
 		dma_probes();
 	} else
-		puts_("nobody: no m lines\n");
+		trouble();
 	stop();
 	overlap_probes();
 	puts_("dma-probe: end, watchdog reset\n");

@@ -67,7 +67,8 @@ lines), and what happens when the two windows overlap (`o` lines).
 Same steps, with two differences:
 
 - before step 5, start `probe/echo.py` on the computer that sent the file. The
-  probe waits for it one minute at most, and skips the `m` lines without it;
+  probe answers at 192.168.1.6, whatever `IPCONFIG` says. It waits one minute at
+  most, and skips the `m` lines without an answer;
 - step 6 is `probe/test_probe.py dma-probe --log board.log`.
 
 The overlap comes last because a kernel that overlapped the windows hung. If the

@@ -1,4 +1,4 @@
-dma-probe 1
+dma-probe 2
 a01 I-MEM base + 4 KiB, run:            A A A A A A A A C C C C
 a02 D-MEM base + 4 KiB, load:           C C C C C C C C C C C C
 a03 the same, D-MEM off:                A A A A C C C C C C C C

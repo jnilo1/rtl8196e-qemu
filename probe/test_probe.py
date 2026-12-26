@@ -24,7 +24,7 @@ import threading
 HERE = Path(__file__).resolve().parent
 KIT = HERE.parent
 TIMEOUT = 60
-STARTS = ("window-probe 3", "dma-probe 1")
+STARTS = ("window-probe 3", "dma-probe 2")
 
 
 HOST, BOARD = bytes.fromhex("020000000002"), b"\xff" * 6
