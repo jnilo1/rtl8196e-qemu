@@ -111,3 +111,16 @@ board by its power supply with ESC held, not by a reboot.
 A Lidl gateway answered on 2026-12-26, `boards/lidl-gateway-core-2026-12-26.log`. The
 model has followed it since; the clocks and the registers of `k01` to `k04` are not
 modelled.
+
+## cctl-probe: bit 7 of CCTL
+
+`cctl-probe.bin` asks whether bit 7 of `CCTL`, alone or with bit 6, turns I-MEM or
+D-MEM on or off (`m` lines), drops or locks the I-cache (`f`), drops or writes back the
+D-cache (`d`). Each question has its control, the same steps without the bit: on a
+board, compare the lines with their control and not with the model, which has no cache.
+
+Same steps as `window-probe`; step 6 is `probe/test_probe.py cctl-probe --log board.log`.
+
+A Lidl gateway answered on 2026-12-26, `boards/lidl-gateway-cctl-2026-12-26.log`: every
+line with the bit is that of its control, so the bit does nothing. It differs from the
+model on `f01` to `f03` and `d04` to `d06`, where a cache shows.

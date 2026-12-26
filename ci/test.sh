@@ -21,6 +21,7 @@ selftest/test_strap.py
 probe/test_probe.py
 probe/test_probe.py dma-probe
 probe/test_probe.py core-probe
+probe/test_probe.py cctl-probe
 echo "=== rtl8196e-linux tests/qemu, standard build"
 "$platform/tests/qemu/build.sh"
 "$platform/tests/qemu/run_tests.py"
