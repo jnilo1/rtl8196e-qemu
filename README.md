@@ -157,8 +157,7 @@ OpenWrt to the TOTOLINK N302R Plus. His work, patches `0001` to `0006`, is:
 - the Ethernet model: the CPU side of the switch, with a cable per port;
 - the direct boot of a kernel, without a flash image.
 
-He contributed it to rtl8196e-linux with the first Ethernet tests, which CI still
-runs, and agreed to the use of his code. His commit is in the history of this repository.
+His commit is in the history of this repository.
 
 What came after, in rtl8196e-linux and then here, is by Jacques Nilo and contributors:
 I-MEM and D-MEM, the corrections measured on a board, the links of finite rate, the
