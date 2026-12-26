@@ -8,12 +8,17 @@
  * needs echo.py on a computer of the board's network: the switch is the one
  * DMA engine at hand, and a frame shows what it read and where it wrote.
  *
- * A datagram carries 10 functions "jr $31; ori $2, $0, tag | index". The tag
- * says which copy they come from: S the SDRAM behind the window, M the on-chip
+ * A datagram carries 10 or 32 functions "jr $31; ori $2, $0, tag | index". The
+ * tag says which copy they come from: S the SDRAM behind the window, M the on-chip
  * memory, R a frame echoed by the computer. The echo of a frame sent from a
- * window says what the DMA read; R in a window says what it wrote. The frame stays
- * under 128 bytes, one burst of the DMA: with longer ones a Lidl gateway sent the
- * first 128 bytes, then what the switch still held of older frames. Cause unknown.
+ * window says what the DMA read; R in a window says what it wrote. Every line is
+ * TRIES exchanges, and gives how many functions of each copy came out, ? for what is
+ * none of them.
+ *
+ * A Lidl gateway sends a long frame whole only if the engines were started some time
+ * before (5 ms here). Handed over right after the start, it leaves with its first 128
+ * bytes, then what the switch still held of older frames. The s lines send such
+ * frames in five ways and the m lines after them use the first that does best.
  *
  * The J command of a gateway's bootloader resets the switch and turns its PHYs
  * off, so the probe sets it up again, as rtl8196e-eth does. It answers at the
@@ -80,8 +85,10 @@
 /* a frame starts there in its slot, so its payload is on 8 bytes */
 #define PAD		6u
 #define HEADERS		42u
-#define COUNT		10u		/* functions in a datagram */
-#define PAYLOAD		(8 * COUNT)
+#define SHORT		10u		/* functions in a datagram: under 128 bytes */
+#define LONG		32u
+#define TRIES		8
+#define PAYLOAD		(8 * net->count)
 #define FRAME		(HEADERS + PAYLOAD)
 #define HELLO		(HEADERS + 64)	/* what echo.py sends to be found */
 #define PORT		4096u		/* UDP, on both sides */
@@ -94,8 +101,19 @@
 struct net {
 	unsigned char mac[6], host_mac[6];
 	u32 ip, host_ip, host_vlan, host_port;
+	u32 count;			/* functions in a frame */
+	u32 way;			/* how to send it, WAY_ bits */
 };
+#define WAY_QUIET	1u		/* no bus access while the frame leaves */
+#define WAY_LATER	2u		/* engines running for 5 ms before the frame */
+#define WAY_CRC		4u		/* lengths with the CRC, as the bootloader */
 #define net		((struct net *)(PLAIN + 0x6000))
+
+/* Functions of each copy, [0] for none of them, [27] the exchanges lost */
+struct tally {
+	u32 n[28];
+};
+#define tallies		((struct tally *)(PLAIN + 0x7000))
 
 static u32 now(void)
 {
@@ -220,7 +238,7 @@ static void payload(u32 buf, char c)
 {
 	u32 i;
 
-	for (i = 0; i < COUNT; i++) {
+	for (i = 0; i < net->count; i++) {
 		REG32(buf + HEADERS + 8 * i) = 0x03e00008;
 		REG32(buf + HEADERS + 8 * i + 4) = 0x34020000 | tag(c) | i;
 	}
@@ -289,6 +307,15 @@ static u32 descriptor(u32 n, u32 buf, u32 len, u32 flags)
 #define RX_RING		(DESC + 0x20)
 #define MB_RING		(DESC + 0x40)
 
+/* About 20 ms, from the I-cache and the registers alone. */
+static void quiet(void)
+{
+	u32 i;
+
+	for (i = 0; i < 2500000; i++)
+		__asm__ volatile("");
+}
+
 /* Both engines stopped, then restarted on fresh rings: a frame goes to one of
  * the slots at rx, and the one at tx leaves if there is one. */
 static void restart(u32 tx, u32 rx)
@@ -305,10 +332,10 @@ static void restart(u32 tx, u32 rx)
 		ph = descriptor(i, rx + i * SLOT + PAD, 0, 0x9000);
 		REG32(RX_RING + 4 * i) = ph | wrap | OWN;
 		REG32(MB_RING + 4 * i) = (ph + 0x20) | wrap | OWN;
-		ph = descriptor(SLOTS + i, tx, tx ? FRAME : 0, 0x8800);
+		ph = descriptor(SLOTS + i, tx, tx ? FRAME + (net->way & WAY_CRC) : 0, 0x8800);
 		REG8(ph + 15) = net->host_port;
 		REG16(ph + 16) = net->host_vlan;
-		REG32(TX_RING + 4 * i) = ph | wrap | (tx && !i ? OWN : 0);
+		REG32(TX_RING + 4 * i) = ph | wrap;
 	}
 	REG32(CPUTPDCR0) = TX_RING;
 	for (i = 0; i < 6; i++)
@@ -318,9 +345,14 @@ static void restart(u32 tx, u32 rx)
 	REG32(CPUICR) = ICR_RUN;
 	REG32(SIRR) = 1;
 	if (tx) {
+		if (net->way & WAY_LATER)
+			pause(5);
+		REG32(TX_RING) |= OWN;
 		REG32(CPUICR) = ICR_RUN | TXFD;
 		(void)REG32(CPUICR);
 		REG32(CPUICR) = ICR_RUN;
+		if (net->way & WAY_QUIET)
+			quiet();
 	}
 }
 
@@ -399,6 +431,8 @@ static int hello(void)
 	net->ip = IP;
 	net->host_port = PORTS;		/* for ARP, before a frame says which */
 	net->host_vlan = VID;
+	net->count = SHORT;
+	net->way = 0;
 	for (tries = 0; tries < 300; tries++) {
 		restart(0, PLAIN);
 		n = wait_slot(HELLO, 200);
@@ -449,24 +483,53 @@ static void letter(u32 v, u32 index)
 		put('?');
 }
 
-static const unsigned char some[] = { 0, 3, 6, 9 };
-
-static void loads(u32 buf)
-{
-	u32 i, v;
-
-	for (i = 0; i < sizeof(some); i++) {
-		v = REG32(buf + HEADERS + 8 * some[i] + 4);
-		letter(v >> 16 == 0x3402 ? v & 0xffff : 0, some[i]);
-	}
-}
-
-static void runs(u32 buf)
+static void clear(struct tally *t)
 {
 	u32 i;
 
-	for (i = 0; i < sizeof(some); i++)
-		letter(((u32 (*)(void))(buf + HEADERS + 8 * some[i]))(), some[i]);
+	for (i = 0; i < 28; i++)
+		t->n[i] = 0;
+}
+
+/* Count the functions of the frame at buf by copy, loaded or run. */
+static void count(struct tally *t, u32 buf, int run)
+{
+	u32 i, v, at;
+
+	for (i = 0; i < net->count; i++) {
+		at = buf + HEADERS + 8 * i;
+		if (run)
+			v = ((u32 (*)(void))at)();
+		else
+			v = REG32(at) == 0x03e00008 && REG32(at + 4) >> 16 == 0x3402 ?
+				REG32(at + 4) & 0xffff : 0;
+		t->n[(v & 0x7ff) == i && v >> 11 <= 26 ? v >> 11 : 0]++;
+	}
+}
+
+static void decimal(u32 v)
+{
+	if (v >= 10)
+		decimal(v / 10);
+	put('0' + v % 10);
+}
+
+static void show(const struct tally *t)
+{
+	u32 i;
+
+	for (i = 1; i <= 27; i++)
+		if (t->n[i % 27]) {
+			put(' ');
+			put(i < 27 ? 'A' - 1 + i : '?');
+			put(' ');
+			decimal(t->n[i % 27]);
+		}
+	if (t->n[27]) {
+		puts_(" no echo ");
+		decimal(t->n[27]);
+	}
+	puts_("\n");
 }
 
 /* Send the frame at tx until its echo is in a slot at rx. prepare() sets the
@@ -528,65 +591,99 @@ static void over_imem(void)
 	each('S');
 }
 
-static void nothing(void)
+#define ECHO		(K1(PLAIN) + 0x4800 + PAD)	/* the frame R */
+
+/* TRIES frames from tx, their echoes counted in t */
+static void sent(struct tally *t, u32 tx, void (*prepare)(void))
 {
-	puts_(" no echo\n");
+	int i, n;
+
+	clear(t);
+	for (i = 0; i < TRIES; i++) {
+		n = exchange(tx, PLAIN, prepare);
+		windows_off();
+		if (n < 0) {
+			t->n[27]++;
+			return;
+		}
+		count(t, K1(slot(PLAIN, n)), 0);
+	}
 }
 
-static int sent(const char *s, u32 tx, void (*prepare)(void))
+/* TRIES echoes of R received at W: what the window gives, then the SDRAM */
+static void received(struct tally *on, struct tally *off, int run, void (*prepare)(void))
 {
-	int n;
+	int i, n;
 
-	name(s);
-	n = exchange(tx, PLAIN, prepare);
-	windows_off();
-	if (n < 0) {
-		nothing();
-		return 0;
+	clear(on);
+	clear(off);
+	for (i = 0; i < TRIES; i++) {
+		n = exchange(ECHO, W, prepare);
+		if (n < 0) {
+			windows_off();
+			on->n[27]++;
+			off->n[27]++;
+			return;
+		}
+		edge(CACHES);
+		count(on, slot(W, n), run);
+		windows_off();
+		count(off, slot(W, n), 0);
 	}
-	loads(K1(slot(PLAIN, n)));
-	puts_("\n");
-	return 1;
+}
+
+static void dma_lines(void)
+{
+	frame(ECHO, 'R');
+	name("m01 sent from SDRAM (R):               ");
+	sent(tallies, ECHO, 0);
+	show(tallies);
+	name("m02 sent from D-MEM M, SDRAM S:        ");
+	sent(tallies, slot(W, 0), over_dmem);
+	show(tallies);
+	name("m03 sent from I-MEM M, SDRAM S:        ");
+	sent(tallies, slot(W, 0), over_imem);
+	show(tallies);
+	name("m04 R received in D-MEM M, SDRAM S:    ");
+	received(tallies, tallies + 1, 0, over_dmem);
+	show(tallies);
+	name("m05 the same, D-MEM off:               ");
+	show(tallies + 1);
+	name("m06 R received in I-MEM M, SDRAM S, run");
+	received(tallies, tallies + 1, 1, over_imem);
+	show(tallies);
+	name("m07 the same, I-MEM off, load:         ");
+	show(tallies + 1);
 }
 
 static void dma_probes(void)
 {
-	u32 r = K1(PLAIN) + 0x4800 + PAD;
-	int n;
+	static const unsigned char ways[] = { 0, WAY_QUIET, WAY_LATER, WAY_QUIET | WAY_LATER,
+					      WAY_QUIET | WAY_LATER | WAY_CRC };
+	u32 i, best = 0, most = 0;
 
-	frame(r, 'R');
-	if (!sent("m01 sent from SDRAM (R):               ", r, 0))
-		return;
-	sent("m02 sent from D-MEM M, SDRAM S:        ", slot(W, 0), over_dmem);
-	sent("m03 sent from I-MEM M, SDRAM S:        ", slot(W, 0), over_imem);
-
-	name("m04 R received in D-MEM M, SDRAM S:    ");
-	n = exchange(r, W, over_dmem);
-	if (n < 0) {
-		windows_off();
-		nothing();
-	} else {
-		edge(CACHES);
-		loads(slot(W, n));
-		name("\nm05 the same, D-MEM off:               ");
-		windows_off();
-		loads(slot(W, n));
-		puts_("\n");
+	puts_("frames of 122 bytes\n");
+	dma_lines();
+	puts_("frames of 298 bytes: 1 quiet bus, 2 engines started before, 4 length with CRC\n");
+	net->count = LONG;
+	frame(ECHO, 'R');
+	for (i = 0; i < sizeof(ways); i++) {
+		net->way = ways[i];
+		name("s0");
+		put('0' + ways[i]);
+		puts_(" sent from SDRAM (R):               ");
+		sent(tallies, ECHO, 0);
+		show(tallies);
+		if (tallies->n['R' - 'A' + 1] > most) {
+			most = tallies->n['R' - 'A' + 1];
+			best = ways[i];
+		}
 	}
-
-	name("m06 R received in I-MEM M, SDRAM S:    ");
-	n = exchange(r, W, over_imem);
-	if (n < 0) {
-		windows_off();
-		nothing();
-	} else {
-		edge(CACHES);
-		loads(slot(W, n));
-		name("\nm07 the same, run:                     ");
-		runs(slot(W, n));
-		puts_("\n");
-	}
-	windows_off();
+	net->way = best;
+	puts_("frames of 298 bytes, way ");
+	put('0' + best);
+	puts_("\n");
+	dma_lines();
 }
 
 /* From W on, 32 KiB: V follows, with the same numbering */
@@ -735,7 +832,7 @@ void probe(void)
 	edge(DMEM_OFF);
 	REG32(TC1DATA) = 0xfffffff0;
 	REG32(TCCNR) = REG32(TCCNR) | TC1_ON;
-	puts_("\ndma-probe 4\n");
+	puts_("\ndma-probe 5\n");
 	base_probes();
 	switch_init();
 	puts_("waiting for echo.py\n");

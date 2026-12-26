@@ -1,17 +1,32 @@
-dma-probe 4
+dma-probe 5
 a01 I-MEM base + 4 KiB, run:            C C C C C C C C C C C C
 a02 D-MEM base + 4 KiB, load:           C C C C C C C C C C C C
 a03 the same, D-MEM off:                C C C C C C C C C C C C
 a04 I-MEM base + 1 KiB, run:            C C C C C C C C C C C C
 waiting for echo.py
 found *
-m01 sent from SDRAM (R):                R R R R
-m02 sent from D-MEM M, SDRAM S:         S S S S
-m03 sent from I-MEM M, SDRAM S:         S S S S
-m04 R received in D-MEM M, SDRAM S:     M M M M
-m05 the same, D-MEM off:                R R R R
-m06 R received in I-MEM M, SDRAM S:     R R R R
-m07 the same, run:                      M M M M
+frames of 122 bytes
+m01 sent from SDRAM (R):                R 80
+m02 sent from D-MEM M, SDRAM S:         S 80
+m03 sent from I-MEM M, SDRAM S:         S 80
+m04 R received in D-MEM M, SDRAM S:     M 80
+m05 the same, D-MEM off:                R 80
+m06 R received in I-MEM M, SDRAM S, run M 80
+m07 the same, I-MEM off, load:          R 80
+frames of 298 bytes: 1 quiet bus, 2 engines started before, 4 length with CRC
+s00 sent from SDRAM (R):                R 256
+s01 sent from SDRAM (R):                R 256
+s02 sent from SDRAM (R):                R 256
+s03 sent from SDRAM (R):                R 256
+s07 sent from SDRAM (R):                R 256
+frames of 298 bytes, way 0
+m01 sent from SDRAM (R):                R 256
+m02 sent from D-MEM M, SDRAM S:         S 256
+m03 sent from I-MEM M, SDRAM S:         S 256
+m04 R received in D-MEM M, SDRAM S:     M 256
+m05 the same, D-MEM off:                R 256
+m06 R received in I-MEM M, SDRAM S, run M 256
+m07 the same, I-MEM off, load:          R 256
 overlap: type 1 to 6 to start at that step
 overlap: both windows at the same base
 o01 D-MEM turned on, run:               A A A A A A A A C C C C

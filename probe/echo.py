@@ -11,7 +11,7 @@ import socket
 import sys
 
 PORT = 4096
-SIZE = 80
+SIZES = 80, 256
 HELLO = 64
 
 
@@ -32,7 +32,7 @@ def main():
         try:
             if data is None:
                 s.sendto(b"\0" * HELLO, board)
-            elif sender == board and len(data) == SIZE:
+            elif sender == board and len(data) in SIZES:
                 s.sendto(data, board)
                 count += 1
                 print(f"{count} datagrams sent back", flush=True)

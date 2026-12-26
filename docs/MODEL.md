@@ -49,7 +49,7 @@ gateway with `probe/`, on 2026-12-26.
 - Where the two windows overlap, fetches read I-MEM, loads and stores D-MEM, and
   a fill copies the SDRAM behind D-MEM. The board does not hang.
 - DMA reads and writes the SDRAM behind either window, never the on-chip memory:
-  seen with frames that the switch sent from a window and received in one.
+  seen on every byte of frames that the switch sent from a window and received in one.
 - Turning D-MEM off keeps its content (measured before, with a kernel).
 - `CCTL` bit 6, "I-MEM on" in the SDK, does nothing.
 

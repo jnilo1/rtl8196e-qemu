@@ -78,9 +78,13 @@ The overlap comes last because a kernel that overlapped the windows once hung. I
 the output stops on an `o` line, run the probe again and type the digit of the next
 step when it asks: it goes on from there.
 
-A Lidl gateway went through it on 2026-12-26 and answers as the model does:
-`boards/lidl-gateway-dma-2026-12-26.log`. That was dma-probe 3, whose frames were 298
-bytes long. Only their first 128 bytes, one burst of the DMA, left the board as they
-were in memory; the rest was left over from older frames, for a reason not found.
-What the DMA reads and writes is known from the ten functions of that part.
-dma-probe 4 sends 122 bytes instead, and has run in QEMU only.
+The `m` lines count functions over eight frames each, short ones then long ones, and
+the `s` lines look for a way to send long ones whole.
+
+A Lidl gateway went through it on 2026-12-26:
+`boards/lidl-gateway-dma-2026-12-26.log`. It answers as the model does, except for
+`s00`, `s01` and the way chosen. There a 298-byte frame is handed over right after the
+DMA engines are started, and after its first 128 bytes it leaves with remains of older
+frames. Started 5 ms before, the engines send every frame whole, and the `m` lines are
+then those of the model for every byte. A quiet bus alone (`s01`) does not help. The
+model has no such delay.
