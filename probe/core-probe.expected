@@ -1,0 +1,37 @@
+core-probe 2
+k01 id, revision, straps, status, clock:*
+k02 b8000048, 88, 8c; WDTCNR first:*
+k03 memory controller, from b8001000:*
+k04 b8001040, 50; SFCR, SFCSR:*
+k05 CPU, in units of 0.1 MHz:*
+k06 ns, 4 bytes, clock / 16 to 4:*
+k07 ns, 1 to 4 bytes, clock / 16:*
+l01 INTVEC, ESTATUS, all ones kept:     ffffffc0 00ff0000
+l02 IP8 alone, ECAUSE while it waits:   00010000 8
+l03 IP9  with each from IP8 up, wins:   9
+l03 IP10 with each from IP8 up, wins:   a a
+l03 IP11 with each from IP8 up, wins:   b b b
+l03 IP12 with each from IP8 up, wins:   c c c c
+l03 IP13 with each from IP8 up, wins:   d d d d d
+l03 IP14 with each from IP8 up, wins:   e e e e e e
+l03 IP15 with each from IP8 up, wins:   f f f f f f f
+l04 IP8 with IP2 to IP7, wins:          8 8 8 8 8 8
+l05 IP15 with IP2 to IP7, wins:         f f f f f f
+s01 ll, sc, cached:                     00000001 22222222
+s02 the same, uncached:                 00000001 22222222
+s03 a store to the word in between:     00000001 22222222
+s04 ll of another word, 64 bytes away:  00000001 22222222
+s05 an interrupt in between:            00000000 11111111
+s06 the same without the interrupt:     00000001 22222222
+s08 rfe alone in between:               00000001 22222222
+s09 a second sc after one ll:           00000000 00003333
+n01 port status, once a link is up:*
+s07 a DMA write in between; before sc:  00000001 a0220200 22222222
+r01 CPUIIMR, all ones kept:             807ffffe
+r02 headers and buffers, 4 of each:*
+r03 headers, no buffer:                 00010000 00000000
+r04 buffers, no header:                 00020000 00000000
+r05 neither:                            00020000 00000000
+r06 headers and buffers again:*
+r07 no buffer; IE 11, 16, 17, 11, 16:   0 1 0 0 1 00010000
+core-probe: end, watchdog reset
