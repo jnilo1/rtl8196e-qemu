@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: emu <emu@localhost>
+From: Claude <noreply@anthropic.com>
 Date: Sat, 19 Dec 2026 19:56:20 +0100
 Subject: [PATCH] target/mips: describe the Lexra core registers (plugins can
  read them)

@@ -3,6 +3,7 @@
 A QEMU model of the **Realtek RTL8196E**, the SoC of many small routers and
 smart-home gateways, with its Lexra RLX4181 core. It boots a Linux kernel
 directly, or a whole flash image through its own bootloader, without hardware.
+It is built on the emulator written by **Leon Weber**; see [Origin and credits](#origin-and-credits).
 
 What is here:
 
@@ -12,7 +13,7 @@ What is here:
 | `patches-wire/` | optional: Ethernet links of finite rate and a peer in the guest's time, for throughput estimates |
 | `plugins/` | TCG plugins: instruction cache, data cache, cost model; offline replay of an instruction trace |
 | `selftest/` | bare-metal programs that check the model, no kernel needed |
-| `probe/` | a program to run on a board, from RAM: what I-MEM, D-MEM, `ll`/`sc`, the interrupts and the clocks do there, compared with the model |
+| `probe/` | programs to run on a board, from RAM: what I-MEM, D-MEM, `ll`/`sc`, the interrupts and the clocks do there, compared with the model |
 | `docs/MODEL.md` | what is modelled, what is faked, what was measured on a board |
 
 It contains no vendor firmware: no bootloader, no flash dump. Never attach one
@@ -20,8 +21,8 @@ to an issue or a pull request.
 
 ## Run it in a container
 
-Each release has a container with QEMU, the plugins and a small demonstration
-kernel (x86-64):
+Each release, from v1.0.0 on, has a container with QEMU, the plugins and a small
+demonstration kernel (x86-64). Until then, build it as below.
 
 ```bash
 docker run --rm -it ghcr.io/jnilo1/rtl8196e-qemu:1.0.0      # boots it; Ctrl-A x quits
@@ -147,11 +148,21 @@ To pin it from another project, name the commit, as well as the tag.
 
 ## Origin and credits
 
-The CPU, the machine and the Ethernet model (patches `0001` to `0006`) are the
-work of Leon Weber, from
-[openwrt-totolink-n302r](https://github.com/leon-wbr/openwrt-totolink-n302r),
-contributed to rtl8196e-linux with the first Ethernet tests. This repository
-was split from rtl8196e-linux, with the history of these files.
+**Leon Weber** wrote the emulator this repository is built on, for
+[openwrt-totolink-n302r](https://github.com/leon-wbr/openwrt-totolink-n302r), a port of
+OpenWrt to the TOTOLINK N302R Plus. His work, patches `0001` to `0006`, is:
+
+- the Lexra RLX4181 CPU: R3000 exceptions and TLB, Lexra registers, vectored interrupts;
+- the `rtl8196e` machine: SPI flash, UART, interrupt controller, timers, watchdog;
+- the Ethernet model: the CPU side of the switch, with a cable per port;
+- the direct boot of a kernel, without a flash image.
+
+His commit is in the history of this repository.
+
+What came after, in rtl8196e-linux and then here, is by Jacques Nilo and contributors:
+I-MEM and D-MEM, the corrections measured on a board, the links of finite rate, the
+plugins, the board probes and the container. This repository was split from
+rtl8196e-linux v1.5.1, with the history of these files.
 
 AI coding agents were used to write part of this code. QEMU's own policy
 currently declines such contributions, so these patches are not proposed

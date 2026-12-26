@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: emu <emu@localhost>
+From: Claude <noreply@anthropic.com>
 Date: Sat, 19 Dec 2026 19:28:56 +0100
 Subject: [PATCH] target/mips/lexra, hw/mips/rtl8196e: model the D-MEM data
  window
