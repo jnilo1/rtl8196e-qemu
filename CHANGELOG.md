@@ -18,4 +18,9 @@ First release as a repository of its own, split from rtl8196e-linux v1.5.1
 - `patches-wire/` and `WIRE=1`: the variant with links of finite rate, until now
   part of the throughput bench of rtl8196e-linux.
 - I-cache, D-cache and cost plugins, trace replay, D-MEM, I-MEM and D-cache self-tests.
+- The D-cache plugin no longer loads a line on a store miss, as measured on a board:
+  `k_miss` and `u_miss` count lines loaded, the new `k_smiss` and `u_smiss` the
+  stores that missed.
 - Container with QEMU, the plugins and a demonstration kernel, for each release.
+- The cost plugin prices memory and pipeline as measured on a board on 2026-12-26. Its
+  arguments are not those of the plugin of rtl8196e-linux v1.5.1.

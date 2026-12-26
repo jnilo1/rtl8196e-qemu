@@ -100,12 +100,12 @@ Arguments and output formats are in the header of each file. In short:
 
 - `icache.so` counts instruction-cache misses between two triggers and can
   record the fetch trace, which `icache-replay` replays with code moved to I-MEM.
-- `dcache.so` counts data-cache misses by line, instruction and set, and
+- `dcache.so` counts data-cache misses, those of stores apart, by line, instruction and set, and
   classifies them.
-- `cost.so` prices instructions, misses and uncached accesses, and moves the
-  guest clock accordingly. It needs a QEMU built with `WIRE=1` and `-icount`.
+- `cost.so` prices instructions, pipeline stalls and memory accesses as measured on a
+  board, and moves the guest clock accordingly. It needs a QEMU built with `WIRE=1` and `-icount`.
 
-They model the caches, not the pipeline: use them to compare placements, not to
+The first two model the caches only: use them to compare placements, not to
 predict a speed. The scripts that drive them on a kernel are in rtl8196e-linux
 (`tests/qemu/`).
 
