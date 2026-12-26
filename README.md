@@ -99,7 +99,7 @@ Arguments and output formats are in the header of each file. In short:
 
 - `icache.so` counts instruction-cache misses between two triggers and can
   record the fetch trace, which `icache-replay` replays with code moved to I-MEM.
-- `dcache.so` counts data-cache misses by line, instruction and set, and
+- `dcache.so` counts data-cache misses, those of stores apart, by line, instruction and set, and
   classifies them.
 - `cost.so` prices instructions, misses and uncached accesses, and moves the
   guest clock accordingly. It needs a QEMU built with `WIRE=1` and `-icount`.
