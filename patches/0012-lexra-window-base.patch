@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 16:41:02 +0000
+Subject: [PATCH] target/mips/lexra: a window off its alignment serves nothing
+
+Measured on a Lidl Silvercrest gateway: with an I-MEM base 1 or 4 KiB off
+a multiple of 16 KiB, no fetch reads I-MEM; with a D-MEM base 4 KiB off a
+multiple of 8 KiB, loads and stores all reach the RAM. The base was
+rounded down instead.
+
+The same probe laid the two windows over each other, which had been left
+as a guess: fetches read I-MEM, loads and stores D-MEM, and an I-MEM fill
+reads the RAM behind D-MEM. The model already did that.
+---
+ target/mips/tcg/system/lexra_helper.c | 28 ++++++++++++++++++---------
+ 1 file changed, 19 insertions(+), 9 deletions(-)
+
+diff --git a/target/mips/tcg/system/lexra_helper.c b/target/mips/tcg/system/lexra_helper.c
+index b2b97c4..834ba71 100644
+--- a/target/mips/tcg/system/lexra_helper.c
++++ b/target/mips/tcg/system/lexra_helper.c
+@@ -35,11 +35,10 @@
+ #define LX_CCTL_IMEM_OFF 0x20       /* CCTL bit 5, on a 0 -> 1 edge */
+ #define LX_CP3_IW_BASE  0
+ #define LX_CP3_IW_TOP   1
+-#define LX_IW_BASE_MASK 0x1fffc000  /* physical, 16 KiB aligned */
++#define LX_WIN_BASE_MASK 0x1ffffc00 /* physical; the registers hold no more */
+ #define LX_CP3_DW_BASE  4
+ #define LX_CP3_DW_TOP   5
+ #define LX_DMEM_SIZE    0x2000
+-#define LX_DW_BASE_MASK 0x1fffe000  /* physical, 8 KiB aligned */
+ 
+ void lexra_sync_status(CPUMIPSState *env)
+ {
+@@ -358,20 +357,31 @@ target_ulong helper_lexra_mfc0(CPUMIPSState *env, uint32_t reg, uint32_t sel)
+  * fills the QEMU TLB with an entry that can only execute, and a load or a
+  * store with one that cannot execute; each replaces the other.
+  *
+- * Not known, and chosen here: IW base is rounded down to 16 KiB; a fill reads
+- * the RAM, not D-MEM, where the two windows overlap; a fetch through the TLB
+- * goes through the window, even in an uncached page.
++ * Where the two windows overlap, fetches read I-MEM, loads and stores D-MEM,
++ * and a fill reads the RAM (measured).
++ *
++ * Not known, and chosen here: a fetch through the TLB goes through the window,
++ * even in an uncached page.
+  */
+ static uint32_t lexra_iw_base(CPUMIPSState *env)
+ {
+-    return env->lexra.cp3[LX_CP3_IW_BASE] & LX_IW_BASE_MASK;
++    return env->lexra.cp3[LX_CP3_IW_BASE] & LX_WIN_BASE_MASK;
+ }
+ 
+-/* Length of a window of at most max bytes, from its top register. */
++/*
++ * Length of a window of at most max bytes, from its top register. A window
++ * whose base is not a multiple of the memory's size serves nothing (measured
++ * 1 and 4 KiB off for I-MEM, 4 KiB off for D-MEM).
++ */
+ static uint32_t lexra_window_size(uint32_t base, uint32_t top, uint32_t max)
+ {
+     uint32_t end = (top & 0x1ffffc00) + 0x400;
+ 
++    if (base & (max - 1)) {
++        qemu_log_mask(LOG_GUEST_ERROR, "lexra: window base 0x%08x is not a "
++                      "multiple of 0x%x: it serves nothing\n", base, max);
++        return 0;
++    }
+     return end > base ? MIN(end - base, max) : 0;
+ }
+ 
+@@ -417,7 +427,7 @@ static void lexra_imem_off(CPUMIPSState *env)
+ static void lexra_dmem_route(CPUMIPSState *env, hwaddr *physical, int *prot,
+                              MMUAccessType access_type)
+ {
+-    uint32_t base = env->lexra.cp3[LX_CP3_DW_BASE] & LX_DW_BASE_MASK;
++    uint32_t base = env->lexra.cp3[LX_CP3_DW_BASE] & LX_WIN_BASE_MASK;
+ 
+     if (!env->lexra_dmem || *physical - base >= LX_DMEM_SIZE) {
+         return;
+@@ -597,7 +607,7 @@ target_ulong helper_lexra_mfc3(CPUMIPSState *env, uint32_t reg)
+ void lexra_dmem_sync(CPUMIPSState *env)
+ {
+     MemoryRegion *mr = env->lexra_dmem;
+-    uint32_t base = env->lexra.cp3[LX_CP3_DW_BASE] & LX_DW_BASE_MASK;
++    uint32_t base = env->lexra.cp3[LX_CP3_DW_BASE] & LX_WIN_BASE_MASK;
+     uint32_t size = lexra_window_size(base, env->lexra.cp3[LX_CP3_DW_TOP],
+                                       LX_DMEM_SIZE);
+     bool on = env->lexra.dmem_on && size;

@@ -49,7 +49,10 @@ on two lines, because QEMU has no cache: `i14` (a fill misses what is dirty in t
 D-cache) and `c05` (a line dropped from the D-cache never reached memory). Logs
 of other boards are welcome.
 
-The `t` lines are nanoseconds per loop turn; only their differences count:
+The `t` lines are nanoseconds per loop turn; only their differences count. The CPU
+ran near 380 MHz, not 400, in that log: the kernel booted right after printed the
+strap 0x00904218 and 370 BogoMIPS.
+
 
 - a load miss costs t02 - t01 (far line) or t03 - t01 (following line);
 - writing back the evicted line costs (t08 - t07) - (t02 - t01), or
@@ -57,4 +60,31 @@ The `t` lines are nanoseconds per loop turn; only their differences count:
 - t05 - t04 and t06 - t04 are the cost of a store miss, which includes a
   write-back if c01 says that it allocates.
 
-Not covered: overlapping windows, which hung a kernel, and what DMA sees.
+## dma-probe: what the Ethernet DMA sees
+
+`dma-probe.bin` answers what `window-probe` cannot: whether the DMA of the switch
+reads and writes the SDRAM or the on-chip memory where a window lies (`m` lines),
+what a window does with a base that is not a multiple of the memory's size (`a`
+lines), and what happens when the two windows overlap (`o` lines).
+
+Same steps, with two differences:
+
+- before step 5, start `probe/echo.py` on the computer that sent the file. The
+  probe answers at 192.168.1.6, whatever `IPCONFIG` says. It waits one minute at
+  most, and skips the `m` lines without an answer;
+- step 6 is `probe/test_probe.py dma-probe --log board.log`.
+
+The overlap comes last because a kernel that overlapped the windows once hung. If
+the output stops on an `o` line, run the probe again and type the digit of the next
+step when it asks: it goes on from there.
+
+The `m` lines count functions over eight frames each, short ones then long ones, and
+the `s` lines look for a way to send long ones whole.
+
+A Lidl gateway went through it on 2026-12-26:
+`boards/lidl-gateway-dma-2026-12-26.log`. It answers as the model does, except for
+`s00`, `s01` and the way chosen. There a 298-byte frame is handed over right after the
+DMA engines are started, and after its first 128 bytes it leaves with remains of older
+frames. Started 5 ms before, the engines send every frame whole, and the `m` lines are
+then those of the model for every byte. A quiet bus alone (`s01`) does not help. The
+model has no such delay.

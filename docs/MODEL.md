@@ -44,17 +44,17 @@ gateway with `probe/`, on 2026-12-26.
   The registers keep no bit below 1 KiB, so a window ends on a multiple of 1 KiB.
 - A new base takes effect at once while the window is on. The on-chip content
   stays and follows it.
+- A base that is not a multiple of the memory's size (16 KiB, 8 KiB) makes a window
+  that serves nothing: tried 1 and 4 KiB off for I-MEM, 4 KiB off for D-MEM.
+- Where the two windows overlap, fetches read I-MEM, loads and stores D-MEM, and
+  a fill copies the SDRAM behind D-MEM. The board does not hang.
+- DMA reads and writes the SDRAM behind either window, never the on-chip memory:
+  seen on every byte of frames that the switch sent from a window and received in one.
 - Turning D-MEM off keeps its content (measured before, with a kernel).
 - `CCTL` bit 6, "I-MEM on" in the SDK, does nothing.
 
-Assumed:
-
-- DMA sees the SDRAM, never the on-chip memories.
-- A base is rounded down to the size of the memory. The register also keeps the bits
-  from 1 KiB up; what they do was not tried.
-- Where the two windows overlap, fetches read I-MEM and a fill reads the SDRAM. On
-  a board, a kernel that overlapped them hung: keep them apart.
-- A fetch through the TLB goes through the I-MEM window, even in an uncached page.
+Assumed: a fetch through the TLB goes through the I-MEM window, even in an uncached
+page.
 
 Not modelled:
 
