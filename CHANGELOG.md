@@ -20,6 +20,9 @@ First release as a repository of its own, split from rtl8196e-linux v1.5.1
 - `probe/`: three programs that measure a board from RAM: I-MEM, D-MEM, the D-cache,
   what the Ethernet DMA sees, `ll`/`sc`, the vectored interrupts and the clocks. The
   four changes above follow what they found on a Lidl gateway.
+- The machine shows the chip id, the revision and the straps of a Lidl gateway, not
+  placeholders: a kernel prints `BOOTSTRAP = 8196e001 2 100218`, then `900218` after a
+  reset. `strap=` gives other straps, for instance those of a board at 380 MHz.
 - `patches-wire/` and `WIRE=1`: the variant with links of finite rate, until now
   part of the throughput bench of rtl8196e-linux.
 - I-cache, D-cache and cost plugins, trace replay, D-MEM, I-MEM and D-cache self-tests.
