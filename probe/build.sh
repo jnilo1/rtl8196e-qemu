@@ -21,9 +21,10 @@ for p in window-probe dma-probe core-probe cctl-probe; do
     # cctl-probe watches I-cache sets from 0x1800 up: its code must end below
     if [ "$p" = cctl-probe ]; then
         end=0
-        while read -r at size _; do
-            ((16#$at + 16#$size <= end)) || end=$((16#$at + 16#$size))
-        done < <("${X}nm" -S "$out/$p.elf" | grep -i ' t ' | grep -E '^[0-9a-f]+ [0-9a-f]+ ')
+        while read -r _ at size kind _; do
+            [ "$kind" = FUNC ] || continue
+            ((16#$at + size <= end)) || end=$((16#$at + size))
+        done < <("${X}readelf" -sW "$out/$p.elf")
         ((end > 0x80100000 && end <= 0x80101800)) ||
             { printf 'ERROR: the code of %s ends at %x, past 80101800\n' "$p" "$end" >&2; exit 1; }
     fi

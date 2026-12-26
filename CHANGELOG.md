@@ -17,8 +17,8 @@ First release as a repository of its own, split from rtl8196e-linux v1.5.1
   nothing, as measured on a board, instead of being rounded down.
 - `sc` succeeds unless an exception or another `sc` came since `ll`, whatever was
   written in between. `INTVEC` and `CPUIIMR` keep only the bits they have on the chip.
-- `probe/`: three programs that measure a board from RAM: I-MEM, D-MEM, the D-cache,
-  what the Ethernet DMA sees, `ll`/`sc`, the vectored interrupts and the clocks. The
+- `probe/`: four programs that measure a board from RAM: I-MEM, D-MEM, the caches, what
+  the Ethernet DMA sees, `ll`/`sc`, the vectored interrupts, the clocks and `CCTL`. The
   four changes above follow what they found on a Lidl gateway.
 - The machine shows the chip id, the revision and the straps of a Lidl gateway, not
   placeholders: a kernel prints `BOOTSTRAP = 8196e001 2 100218`, then `900218` after a

@@ -52,6 +52,8 @@ gateway with `probe/`, on 2026-12-26.
   seen on every byte of frames that the switch sent from a window and received in one.
 - Turning D-MEM off keeps its content (measured before, with a kernel).
 - `CCTL` bit 6, "I-MEM on" in the SDK, does nothing.
+- `CCTL` bit 7 does nothing either, alone or with bit 6: it reads back as written, but
+  leaves I-MEM, D-MEM and both caches as they were, and locks no I-cache line.
 
 Assumed: a fetch through the TLB goes through the I-MEM window, even in an uncached
 page.

@@ -1,0 +1,62 @@
+# cctl-probe 1 on a Lidl gateway, 2026-12-26, after a reboot from Linux.
+cctl-probe 1
+CCTL read back, 80 and c0 written:     00000080 000000c0
+round 1
+m01 I-MEM on (I-MEM A, SDRAM C):        A A A A A
+m02 the same, bit 7 raised:             A A A A A
+m03 the same, bit 7 held:               A A A A A
+m04 the same, bits 7 and 6 raised:      A A A A A
+m05 the same, bits 7 and 6 held:        A A A A A
+m06 I-MEM off:                          C C C C C
+m07 the same, bit 7 raised:             C C C C C
+m08 the same, bits 7 and 6 raised:      C C C C C
+m09 D-MEM on (D-MEM A, SDRAM C):        A A A A A
+m10 the same, bit 7 raised:             A A A A A
+m11 D-MEM off:                          C C C C C
+m12 the same, bit 7 raised:             C C C C C
+f01 I-cache B, memory D:                B B B B B
+f02 the same, bit 7 raised:             B B B B B
+f03 the same, bits 7 and 6 raised:      B B B B B
+f04 the same, I-cache dropped:          D D D D D
+f05 B then 3 lines of the same set:     D D D D D
+f06 bit 7 held while B loads:           D D D D D
+f07 bit 7 held all along:               D D D D D
+f08 bits 7 and 6 held while B loads:    D D D D D
+f09 bits 7 and 6 held all along:        D D D D D
+d01 D-cache E, memory C, cached load:   E E E E E
+d02 the same, bit 7 raised:             E E E E E
+d03 the same, bits 7 and 6 raised:      E E E E E
+d04 lines dropped, memory:              C C C C C
+d05 the same, bit 7 raised before:      C C C C C
+d06 the same, bits 7 and 6 before:      C C C C C
+d07 the same, written back before:      E E E E E
+round 2
+m01 I-MEM on (I-MEM A, SDRAM C):        A A A A A
+m02 the same, bit 7 raised:             A A A A A
+m03 the same, bit 7 held:               A A A A A
+m04 the same, bits 7 and 6 raised:      A A A A A
+m05 the same, bits 7 and 6 held:        A A A A A
+m06 I-MEM off:                          C C C C C
+m07 the same, bit 7 raised:             C C C C C
+m08 the same, bits 7 and 6 raised:      C C C C C
+m09 D-MEM on (D-MEM A, SDRAM C):        A A A A A
+m10 the same, bit 7 raised:             A A A A A
+m11 D-MEM off:                          C C C C C
+m12 the same, bit 7 raised:             C C C C C
+f01 I-cache B, memory D:                B B B B B
+f02 the same, bit 7 raised:             B B B B B
+f03 the same, bits 7 and 6 raised:      B B B B B
+f04 the same, I-cache dropped:          D D D D D
+f05 B then 3 lines of the same set:     D D D D D
+f06 bit 7 held while B loads:           D D D D D
+f07 bit 7 held all along:               D D D D D
+f08 bits 7 and 6 held while B loads:    D D D D D
+f09 bits 7 and 6 held all along:        D D D D D
+d01 D-cache E, memory C, cached load:   E E E E E
+d02 the same, bit 7 raised:             E E E E E
+d03 the same, bits 7 and 6 raised:      E E E E E
+d04 lines dropped, memory:              C C C C C
+d05 the same, bit 7 raised before:      C C C C C
+d06 the same, bits 7 and 6 before:      C C C C C
+d07 the same, written back before:      E E E E E
+cctl-probe: end, watchdog reset
